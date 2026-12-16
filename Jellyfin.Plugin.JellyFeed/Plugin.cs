@@ -4,6 +4,7 @@ using System.Globalization;
 using Jellyfin.Plugin.JellyFeed.Configuration;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 
@@ -19,9 +20,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// </summary>
     /// <param name="applicationPaths">Instance of the <see cref="IApplicationPaths"/> interface.</param>
     /// <param name="xmlSerializer">Instance of the <see cref="IXmlSerializer"/> interface.</param>
-    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+    /// <param name="serverConfigurationManager">Instance of the <see cref="IServerConfigurationManager"/> interface.</param>
+    public Plugin(
+        IApplicationPaths applicationPaths,
+        IXmlSerializer xmlSerializer,
+        IServerConfigurationManager serverConfigurationManager)
         : base(applicationPaths, xmlSerializer)
     {
+        ServerConfigurationManager = serverConfigurationManager;
         Instance = this;
     }
 
@@ -35,6 +41,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// Gets the current plugin instance.
     /// </summary>
     public static Plugin? Instance { get; private set; }
+
+    /// <summary>
+    /// Gets the server configuration manager used to read network base URL settings.
+    /// </summary>
+    public IServerConfigurationManager ServerConfigurationManager { get; }
 
     /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()
