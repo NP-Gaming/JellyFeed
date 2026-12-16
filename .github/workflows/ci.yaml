@@ -1,0 +1,74 @@
+name: 'CI (Build & Test)'
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - '**/*.md'
+      - 'assets/**'
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - '**/*.md'
+      - 'assets/**'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore dependencies
+        run: dotnet restore Jellyfin.Plugin.JellyFeed.slnx
+
+      - name: Build solution
+        run: dotnet build Jellyfin.Plugin.JellyFeed.slnx --no-restore --configuration Release
+
+      - name: Run unit tests
+        run: dotnet test Jellyfin.Plugin.JellyFeed.slnx --no-build --configuration Release --verbosity normal
+
+      - name: Validate manifest.json and JavaScript syntax
+        run: |
+          jq empty manifest.json
+          node --check Jellyfin.Plugin.JellyFeed/Web/jellyfeed.js
+          python3 - <<'PY'
+          import re, subprocess, sys
+          for path in ["Jellyfin.Plugin.JellyFeed/Web/jellyfeed.html", "Jellyfin.Plugin.JellyFeed/Configuration/configPage.html"]:
+              html = open(path, encoding="utf-8").read()
+              scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+              assert len(scripts) == 1, f"{path}: expected 1 script block"
+              proc = subprocess.run(["node", "--check"], input=scripts[0], text=True, capture_output=True)
+              if proc.returncode != 0:
+                  print(path, proc.stderr, file=sys.stderr)
+                  sys.exit(proc.returncode)
+          print("All JavaScript syntax checks passed.")
+          PY
+
+      - name: Publish plugin DLL
+        run: |
+          dotnet publish Jellyfin.Plugin.JellyFeed/Jellyfin.Plugin.JellyFeed.csproj \
+            --no-restore \
+            --configuration Release \
+            --output ./dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JellyFeed-dll
+          path: ./dist/Jellyfin.Plugin.JellyFeed.dll
+          if-no-files-found: error

@@ -1,0 +1,161 @@
+name: 'Release Plugin'
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Four-part plugin version (e.g. 1.0.0.0)'
+        required: true
+        default: '1.0.0.0'
+        type: string
+      changelog:
+        description: 'Release changelog shown in Jellyfin Plugin Catalog'
+        required: false
+        default: 'JellyFeed release for Jellyfin 12 (.NET 10).'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Validate version format
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Error: version '$VERSION' must be a four-part version like 1.0.0.0" >&2
+            exit 1
+          fi
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore, build, and test
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          dotnet restore Jellyfin.Plugin.JellyFeed.slnx
+          dotnet build Jellyfin.Plugin.JellyFeed.slnx --no-restore --configuration Release \
+            -p:Version="$VERSION" -p:AssemblyVersion="$VERSION" -p:FileVersion="$VERSION"
+          dotnet test Jellyfin.Plugin.JellyFeed.slnx --no-build --configuration Release
+
+      - name: Package Jellyfin plugin zip & compute MD5 checksum
+        id: package
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          STAGE_DIR="./release-stage"
+          ZIP_NAME="JellyFeed_${VERSION}.zip"
+          rm -rf "$STAGE_DIR" "$ZIP_NAME"
+
+          dotnet publish Jellyfin.Plugin.JellyFeed/Jellyfin.Plugin.JellyFeed.csproj \
+            --no-restore \
+            --configuration Release \
+            -p:Version="$VERSION" -p:AssemblyVersion="$VERSION" -p:FileVersion="$VERSION" \
+            --output "$STAGE_DIR"
+
+          # Keep only the plugin DLL and Jellyfin meta.json inside the release zip
+          jq -n \
+            --arg guid "6467207c-ec5a-4382-9ac7-6d3cc1843ed4" \
+            --arg name "JellyFeed" \
+            --arg description "Adds a JellyFeed social video activity feed page to Jellyfin 12 via Plugin Pages (powered by File Transformation) and Playback Reporting history, with calendar-day privacy delay, per-library/per-user allowlists, and native watched indicators." \
+            --arg overview "See what other users on your Jellyfin server have been watching to get inspired." \
+            --arg owner "NP-Gaming" \
+            --arg category "General" \
+            --arg imageUrl "https://raw.githubusercontent.com/NP-Gaming/JellyFeed/master/assets/logo.png" \
+            --arg targetAbi "12.0.0.0" \
+            --arg version "$VERSION" \
+            --arg changelog "$CHANGELOG" \
+            --arg timestamp "$TIMESTAMP" \
+            '{
+              category: $category,
+              changelog: $changelog,
+              description: $description,
+              guid: $guid,
+              imageUrl: $imageUrl,
+              name: $name,
+              overview: $overview,
+              owner: $owner,
+              targetAbi: $targetAbi,
+              timestamp: $timestamp,
+              version: $version
+            }' > "$STAGE_DIR/meta.json"
+
+          (cd "$STAGE_DIR" && zip -9 "../$ZIP_NAME" Jellyfin.Plugin.JellyFeed.dll meta.json)
+
+          CHECKSUM=$(md5sum "$ZIP_NAME" | awk '{print $1}')
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "checksum=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$TIMESTAMP" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          CHANGELOG: ${{ inputs.changelog }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+        run: |
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_NAME" --clobber
+          else
+            gh release create "$TAG" "$ZIP_NAME" \
+              --title "JellyFeed ${TAG}" \
+              --notes "$(printf '%s\n\n**MD5 Checksum:** `%s`\n**Target Jellyfin ABI:** `12.0.0.0` (`.NET 10`)\n' "$CHANGELOG" "$CHECKSUM")"
+          fi
+
+      - name: Update manifest.json, Directory.Build.props, and build.yaml
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANGELOG: ${{ inputs.changelog }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+          TIMESTAMP: ${{ steps.package.outputs.timestamp }}
+          REPO: ${{ github.repository }}
+        run: |
+          SOURCE_URL="https://github.com/${REPO}/releases/download/v${VERSION}/${ZIP_NAME}"
+
+          jq \
+            --arg version "$VERSION" \
+            --arg changelog "$CHANGELOG" \
+            --arg targetAbi "12.0.0.0" \
+            --arg sourceUrl "$SOURCE_URL" \
+            --arg checksum "$CHECKSUM" \
+            --arg timestamp "$TIMESTAMP" \
+            '.[0].versions = ([{
+              version: $version,
+              changelog: $changelog,
+              targetAbi: $targetAbi,
+              sourceUrl: $sourceUrl,
+              checksum: $checksum,
+              timestamp: $timestamp
+            }] + (.[0].versions | map(select(.version != $version))))' \
+            manifest.json > manifest.json.tmp
+          mv manifest.json.tmp manifest.json
+          jq empty manifest.json
+
+          sed -i "s|<Version Condition=\"'\$(Version)' == ''\">[^<]*</Version>|<Version Condition=\"'\$(Version)' == ''\">${VERSION}</Version>|" Directory.Build.props
+          sed -i "s|^version: \".*\"|version: \"${VERSION}\"|" build.yaml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json Directory.Build.props build.yaml
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): publish JellyFeed v${VERSION} [skip ci]"
+            git push origin HEAD:master
+          fi
