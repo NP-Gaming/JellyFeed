@@ -12,14 +12,15 @@
                     <div class="verticalSection">
                         <h2 class="sectionTitle">JellyFeed Settings</h2>
                         <p class="fieldDescription">
-                            Configure what appears in the JellyFeed sidebar page. JellyFeed reads video-only watch history
-                            from Playback Reporting and applies a semi-private delay before surfacing activity.
+                            Configure what appears on the JellyFeed page. JellyFeed registers as a user page via
+                            Plugin Pages (powered by File Transformation) and reads video-only watch history from
+                            Playback Reporting with a semi-private delay.
                         </p>
                     </div>
 
                     <div id="JellyFeedStatusPanel" class="paperList" style="padding: 1em 1.25em; margin-bottom: 1.5em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);">
                         <div style="font-weight: 600; margin-bottom: 0.5em;">Integration Status</div>
-                        <div id="JellyFeedFileTransformStatus" style="margin-bottom: 0.35em;">Checking File Transformation...</div>
+                        <div id="JellyFeedPluginPagesStatus" style="margin-bottom: 0.35em;">Checking Plugin Pages...</div>
                         <div id="JellyFeedDbStatus">Checking Playback Reporting database...</div>
                     </div>
 
@@ -87,22 +88,22 @@
                     </div>
 
                     <div class="verticalSection">
-                        <h3 class="sectionTitle">Sidebar &amp; Display</h3>
+                        <h3 class="sectionTitle">Plugin Page &amp; Display</h3>
 
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
-                                <input id="EnableSidebarInjection" name="EnableSidebarInjection" type="checkbox" is="emby-checkbox" />
-                                <span>Inject JellyFeed into the Jellyfin sidebar (via File Transformation)</span>
+                                <input id="EnablePluginPage" name="EnablePluginPage" type="checkbox" is="emby-checkbox" />
+                                <span>Enable JellyFeed page in the Jellyfin menu (via Plugin Pages)</span>
                             </label>
                             <div class="fieldDescription checkboxFieldDescription">
-                                Requires the File Transformation plugin. Hard-refresh the browser after toggling.
+                                Requires the Plugin Pages (v3+) and File Transformation plugins. Refresh the browser after changing.
                             </div>
                         </div>
 
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="SidebarLabel">Sidebar label</label>
+                            <label class="inputLabel inputLabelUnfocused" for="SidebarLabel">Menu label</label>
                             <input id="SidebarLabel" name="SidebarLabel" type="text" is="emby-input" maxlength="40" />
-                            <div class="fieldDescription">Text shown for the navigation entry in the sidebar (default: JellyFeed).</div>
+                            <div class="fieldDescription">Display name shown in the Jellyfin navigation menu and page heading (default: JellyFeed).</div>
                         </div>
 
                         <div class="inputContainer">
@@ -244,23 +245,23 @@
                                 config.IncludeAllVideoLibraries !== undefined ? config.IncludeAllVideoLibraries : true;
                             document.querySelector('#IncludeAllUsers').checked =
                                 config.IncludeAllUsers !== undefined ? config.IncludeAllUsers : true;
-                            document.querySelector('#EnableSidebarInjection').checked =
-                                config.EnableSidebarInjection !== undefined ? config.EnableSidebarInjection : true;
+                            document.querySelector('#EnablePluginPage').checked =
+                                config.EnablePluginPage !== undefined ? config.EnablePluginPage : true;
                             document.querySelector('#SidebarLabel').value =
                                 config.SidebarLabel || 'JellyFeed';
                             document.querySelector('#MaxItemsPerSection').value =
                                 config.MaxItemsPerSection !== undefined ? config.MaxItemsPerSection : 30;
 
-                            var ftEl = document.querySelector('#JellyFeedFileTransformStatus');
+                            var ppEl = document.querySelector('#JellyFeedPluginPagesStatus');
                             var dbEl = document.querySelector('#JellyFeedDbStatus');
 
                             if (meta._error) {
-                                setStatusLine(ftEl, false, 'Could not load diagnostics (' + meta._error + ').');
+                                setStatusLine(ppEl, false, 'Could not load diagnostics (' + meta._error + ').');
                                 setStatusLine(dbEl, false, 'Could not load libraries or users.');
                             } else {
-                                var ftOk = Boolean(pick(meta, 'FileTransformationDetected', 'fileTransformationDetected'));
-                                var ftStatus = pick(meta, 'FileTransformationStatus', 'fileTransformationStatus') || '';
-                                setStatusLine(ftEl, ftOk, ftStatus);
+                                var ppOk = Boolean(pick(meta, 'PluginPagesDetected', 'pluginPagesDetected'));
+                                var ppStatus = pick(meta, 'PluginPagesStatus', 'pluginPagesStatus') || '';
+                                setStatusLine(ppEl, ppOk, ppStatus);
 
                                 var dbStatus = pick(meta, 'DatabaseStatus', 'databaseStatus') || {};
                                 var dbOk = Boolean(pick(dbStatus, 'IsReadable', 'isReadable'));
@@ -315,7 +316,7 @@
                             config.ShowUserAttribution = document.querySelector('#ShowUserAttribution').checked;
                             config.IncludeAllVideoLibraries = document.querySelector('#IncludeAllVideoLibraries').checked;
                             config.IncludeAllUsers = document.querySelector('#IncludeAllUsers').checked;
-                            config.EnableSidebarInjection = document.querySelector('#EnableSidebarInjection').checked;
+                            config.EnablePluginPage = document.querySelector('#EnablePluginPage').checked;
                             config.SidebarLabel = (document.querySelector('#SidebarLabel').value || 'JellyFeed').trim();
                             config.MaxItemsPerSection = isNaN(maxItems) ? 30 : Math.max(1, Math.min(200, maxItems));
 

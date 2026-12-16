@@ -33,12 +33,12 @@ dotnet publish Jellyfin.Plugin.JellyFeed.slnx --no-restore --configuration Relea
 
 ## Companion Plugin Integration Conventions
 
-### File Transformation (non-destructive web UI injection)
-- Integrates with `IAmParadox27/jellyfin-plugin-file-transformation` (v3+ for Jellyfin 12) at runtime via reflection over `AssemblyLoadContext.All` (never edit Jellyfin web files on disk).
-- Locate assembly containing `.FileTransformation` and invoke `Jellyfin.Plugin.FileTransformation.PluginInterface.RegisterTransformation(JObject payload)` (and `RemoveTransformation(Guid id)` on cleanup/reload).
-- Treat the reflection boundary as optional and fail open: log an actionable warning if File Transformation is missing or incompatible, without preventing Jellyfin from starting.
-- Make every HTML/JS transformation idempotent (skip if already injected or if expected markers are missing).
-- If also integrating with `IAmParadox27/jellyfin-plugin-pages` (v3+), register/remove user-facing sidebar pages via `PluginInterface.RegisterPage` / `PluginInterface.RemovePage`.
+### Plugin Pages (user-facing navigation & page container)
+- Integrates with `IAmParadox27/jellyfin-plugin-pages` (v3+ for Jellyfin 12, which uses File Transformation under the hood — never edit Jellyfin web files on disk).
+- Registers `Jellyfin.Plugin.JellyFeed` pointing to `/JellyFeed/Page` via reflection over `AssemblyLoadContext.All` -> `Jellyfin.Plugin.PluginPages.PluginInterface.RegisterPage(JObject)` (removing first via `RemovePage(string)` so label updates take effect cleanly).
+- Construct the `JObject` using `RegisterPage`'s own parameter type's `Parse(string)` method to avoid `Newtonsoft.Json` `AssemblyLoadContext` mismatches.
+- Provide `IsEnabledAssembly`, short class name `IsEnabledClass` (`PluginPagesIntegration`), and `IsEnabledMethod` (`IsPageEnabled(string? pageId)`).
+- Treat the reflection boundary as optional and fail open: log an actionable warning if Plugin Pages is missing or incompatible, without preventing Jellyfin from starting.
 
 ### Jellyfin 12 Web Client Rules
 - Use `ApiClient.getUrl(...)` for plugin API routes and base-URL-safe relative paths for injected assets.

@@ -1,0 +1,71 @@
+<div class="jellyfeed-page" data-jf-mounted="false">
+    <div class="jf-container">
+        <div class="jf-header">
+            <div>
+                <h1 class="jf-title">JellyFeed</h1>
+                <p class="jf-subtitle">See what others on your server have been watching to get inspired.</p>
+            </div>
+            <button type="button" class="jf-refresh-btn">Refresh</button>
+        </div>
+
+        <div class="jf-filter-bar"></div>
+        <div class="jf-content">
+            <div class="jf-loading">Loading activity feed...</div>
+        </div>
+    </div>
+</div>
+<script>
+    (function () {
+        var root = document.querySelector('.jellyfeed-page[data-jf-mounted="false"]');
+        if (!root) {
+            return;
+        }
+        root.setAttribute('data-jf-mounted', 'pending');
+
+        var api = window.ApiClient;
+        if (!api) {
+            var content = root.querySelector('.jf-content');
+            if (content) {
+                content.innerHTML = '<div class="jf-notice jf-notice-warning">Jellyfin ApiClient is not available.</div>';
+            }
+            return;
+        }
+
+        if (!document.getElementById('jellyfeed-stylesheet')) {
+            var link = document.createElement('link');
+            link.id = 'jellyfeed-stylesheet';
+            link.rel = 'stylesheet';
+            link.href = api.getUrl('JellyFeed/Client/jellyfeed.css');
+            document.head.appendChild(link);
+        }
+
+        function mountPage() {
+            if (window.JellyFeedPage && typeof window.JellyFeedPage.mount === 'function') {
+                window.JellyFeedPage.mount(root);
+            }
+        }
+
+        if (window.JellyFeedPage && typeof window.JellyFeedPage.mount === 'function') {
+            mountPage();
+            return;
+        }
+
+        var existingScript = document.getElementById('jellyfeed-script');
+        if (existingScript) {
+            existingScript.addEventListener('load', mountPage);
+            return;
+        }
+
+        var script = document.createElement('script');
+        script.id = 'jellyfeed-script';
+        script.src = api.getUrl('JellyFeed/Client/jellyfeed.js');
+        script.addEventListener('load', mountPage);
+        script.addEventListener('error', function () {
+            var content = root.querySelector('.jf-content');
+            if (content) {
+                content.innerHTML = '<div class="jf-notice jf-notice-warning">Failed to load JellyFeed client script.</div>';
+            }
+        });
+        document.head.appendChild(script);
+    })();
+</script>
