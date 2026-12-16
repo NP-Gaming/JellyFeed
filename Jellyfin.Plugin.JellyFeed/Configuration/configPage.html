@@ -9,29 +9,109 @@
         <div data-role="content">
             <div class="content-primary">
                 <form id="JellyFeedConfigForm">
-                    <div class="selectContainer">
-                        <label class="selectLabel" for="Options">Several Options</label>
-                        <select is="emby-select" id="Options" name="Options" class="emby-select-withcolor emby-select">
-                            <option id="optOneOption" value="OneOption">One Option</option>
-                            <option id="optAnotherOption" value="AnotherOption">Another Option</option>
-                        </select>
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">JellyFeed Settings</h2>
+                        <p class="fieldDescription">
+                            Configure what appears in the JellyFeed sidebar page. JellyFeed reads video-only watch history
+                            from Playback Reporting and applies a semi-private delay before surfacing activity.
+                        </p>
                     </div>
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="AnInteger">An Integer</label>
-                        <input id="AnInteger" name="AnInteger" type="number" is="emby-input" min="0" />
-                        <div class="fieldDescription">A Description</div>
+
+                    <div id="JellyFeedStatusPanel" class="paperList" style="padding: 1em 1.25em; margin-bottom: 1.5em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);">
+                        <div style="font-weight: 600; margin-bottom: 0.5em;">Integration Status</div>
+                        <div id="JellyFeedFileTransformStatus" style="margin-bottom: 0.35em;">Checking File Transformation...</div>
+                        <div id="JellyFeedDbStatus">Checking Playback Reporting database...</div>
                     </div>
-                    <div class="checkboxContainer checkboxContainer-withDescription">
-                        <label class="emby-checkbox-label">
-                            <input id="TrueFalseSetting" name="TrueFalseCheckBox" type="checkbox" is="emby-checkbox" />
-                            <span>A Checkbox</span>
-                        </label>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Privacy &amp; Timing</h3>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MinimumAgeHours">Minimum activity age (hours)</label>
+                            <input id="MinimumAgeHours" name="MinimumAgeHours" type="number" is="emby-input" min="0" max="696" />
+                            <div class="fieldDescription">
+                                Semi-private delay: only playback records at least this many hours old are shown (default: 24 hours = 1 day).
+                            </div>
+                        </div>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="ShowUserAttribution" name="ShowUserAttribution" type="checkbox" is="emby-checkbox" />
+                                <span>Show which user watched what</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                When enabled, cards display the watching user's name and avatar and enable the User filter.
+                                When disabled, user identities are stripped completely from the API response.
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MinimumPlayDurationSeconds">Minimum play duration (seconds)</label>
+                            <input id="MinimumPlayDurationSeconds" name="MinimumPlayDurationSeconds" type="number" is="emby-input" min="0" max="86400" />
+                            <div class="fieldDescription">
+                                Ignore short or accidental plays under this duration (default: 180 seconds = 3 minutes).
+                            </div>
+                        </div>
                     </div>
-                    <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="AString">A String</label>
-                        <input id="AString" name="AString" type="text" is="emby-input" />
-                        <div class="fieldDescription">Another Description</div>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Included Video Libraries</h3>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="IncludeAllVideoLibraries" name="IncludeAllVideoLibraries" type="checkbox" is="emby-checkbox" />
+                                <span>Include all video libraries</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Uncheck to pick specific video libraries. Users will still only ever see libraries they have permission to view in Jellyfin.
+                            </div>
+                        </div>
+
+                        <div id="LibraryChecklistContainer" style="margin-left: 1.5em; margin-bottom: 1em;"></div>
                     </div>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Included Users</h3>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="IncludeAllUsers" name="IncludeAllUsers" type="checkbox" is="emby-checkbox" />
+                                <span>Include all users</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Uncheck to choose which Jellyfin users contribute to the feed.
+                            </div>
+                        </div>
+
+                        <div id="UserChecklistContainer" style="margin-left: 1.5em; margin-bottom: 1em;"></div>
+                    </div>
+
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Sidebar &amp; Display</h3>
+
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="EnableSidebarInjection" name="EnableSidebarInjection" type="checkbox" is="emby-checkbox" />
+                                <span>Inject JellyFeed into the Jellyfin sidebar (via File Transformation)</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                Requires the File Transformation plugin. Hard-refresh the browser after toggling.
+                            </div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="SidebarLabel">Sidebar label</label>
+                            <input id="SidebarLabel" name="SidebarLabel" type="text" is="emby-input" maxlength="40" />
+                            <div class="fieldDescription">Text shown for the navigation entry in the sidebar (default: JellyFeed).</div>
+                        </div>
+
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MaxItemsPerSection">Max cards per section</label>
+                            <input id="MaxItemsPerSection" name="MaxItemsPerSection" type="number" is="emby-input" min="1" max="200" />
+                            <div class="fieldDescription">Maximum number of items displayed in Past Week and Earlier This Month (default: 30).</div>
+                        </div>
+                    </div>
+
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>
@@ -41,38 +121,221 @@
             </div>
         </div>
         <script type="text/javascript">
-            var JellyFeedConfig = {
-                pluginUniqueId: '6467207c-ec5a-4382-9ac7-6d3cc1843ed4'
-            };
+            (function () {
+                var JellyFeedConfig = {
+                    pluginUniqueId: '6467207c-ec5a-4382-9ac7-6d3cc1843ed4'
+                };
 
-            document.querySelector('#JellyFeedConfigPage')
-                .addEventListener('pageshow', function() {
-                    Dashboard.showLoadingMsg();
-                    ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId).then(function (config) {
-                        document.querySelector('#Options').value = config.Options;
-                        document.querySelector('#AnInteger').value = config.AnInteger;
-                        document.querySelector('#TrueFalseSetting').checked = config.TrueFalseSetting;
-                        document.querySelector('#AString').value = config.AString;
-                        Dashboard.hideLoadingMsg();
+                function pick(obj, pascal, camel) {
+                    if (!obj) {
+                        return undefined;
+                    }
+                    return obj[pascal] !== undefined ? obj[pascal] : obj[camel];
+                }
+
+                function normalizeIdSet(values) {
+                    var set = {};
+                    if (Array.isArray(values)) {
+                        values.forEach(function (v) {
+                            if (v) {
+                                set[String(v).toLowerCase().replace(/-/g, '')] = true;
+                            }
+                        });
+                    }
+                    return set;
+                }
+
+                function idKey(value) {
+                    return String(value || '').toLowerCase().replace(/-/g, '');
+                }
+
+                function fetchAdminMetadata() {
+                    var url = ApiClient.getUrl('JellyFeed/Admin/Metadata');
+                    var token = ApiClient.accessToken();
+                    return fetch(url, {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Authorization': 'MediaBrowser Token="' + token + '"'
+                        }
+                    }).then(function (res) {
+                        if (!res.ok) {
+                            throw new Error('HTTP ' + res.status);
+                        }
+                        return res.json();
                     });
-                });
+                }
 
-            document.querySelector('#JellyFeedConfigForm')
-                .addEventListener('submit', function(e) {
-                Dashboard.showLoadingMsg();
-                ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId).then(function (config) {
-                    config.Options = document.querySelector('#Options').value;
-                    config.AnInteger = document.querySelector('#AnInteger').value;
-                    config.TrueFalseSetting = document.querySelector('#TrueFalseSetting').checked;
-                    config.AString = document.querySelector('#AString').value;
-                    ApiClient.updatePluginConfiguration(JellyFeedConfig.pluginUniqueId, config).then(function (result) {
-                        Dashboard.processPluginConfigurationUpdateResult(result);
+                function renderChecklist(container, items, selectedSet, cssClass, labelSuffixFn) {
+                    container.innerHTML = '';
+                    if (!items || items.length === 0) {
+                        var empty = document.createElement('div');
+                        empty.className = 'fieldDescription';
+                        empty.textContent = 'None found.';
+                        container.appendChild(empty);
+                        return;
+                    }
+
+                    items.forEach(function (item) {
+                        var id = pick(item, 'Id', 'id');
+                        var name = pick(item, 'Name', 'name');
+                        var wrapper = document.createElement('div');
+                        wrapper.className = 'checkboxContainer';
+                        wrapper.style.marginBottom = '0.35em';
+
+                        var label = document.createElement('label');
+                        label.className = 'emby-checkbox-label';
+
+                        var input = document.createElement('input');
+                        input.type = 'checkbox';
+                        input.className = cssClass;
+                        input.setAttribute('is', 'emby-checkbox');
+                        input.value = id;
+                        input.checked = Boolean(selectedSet[idKey(id)]);
+
+                        var span = document.createElement('span');
+                        span.textContent = labelSuffixFn ? labelSuffixFn(item, name) : name;
+
+                        label.appendChild(input);
+                        label.appendChild(span);
+                        wrapper.appendChild(label);
+                        container.appendChild(wrapper);
                     });
-                });
+                }
 
-                e.preventDefault();
-                return false;
-            });
+                function updateChecklistVisibility() {
+                    var allLibs = document.querySelector('#IncludeAllVideoLibraries').checked;
+                    document.querySelector('#LibraryChecklistContainer').style.display = allLibs ? 'none' : 'block';
+
+                    var allUsers = document.querySelector('#IncludeAllUsers').checked;
+                    document.querySelector('#UserChecklistContainer').style.display = allUsers ? 'none' : 'block';
+                }
+
+                function setStatusLine(element, ok, text) {
+                    element.textContent = (ok ? 'OK: ' : 'Notice: ') + text;
+                    element.style.color = ok ? '#52b54b' : '#f0ad4e';
+                }
+
+                document.querySelector('#IncludeAllVideoLibraries')
+                    .addEventListener('change', updateChecklistVisibility);
+                document.querySelector('#IncludeAllUsers')
+                    .addEventListener('change', updateChecklistVisibility);
+
+                document.querySelector('#JellyFeedConfigPage')
+                    .addEventListener('pageshow', function () {
+                        Dashboard.showLoadingMsg();
+
+                        Promise.all([
+                            ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId),
+                            fetchAdminMetadata().catch(function (err) {
+                                return { _error: err.message };
+                            })
+                        ]).then(function (results) {
+                            var config = results[0] || {};
+                            var meta = results[1] || {};
+
+                            document.querySelector('#MinimumAgeHours').value =
+                                config.MinimumAgeHours !== undefined ? config.MinimumAgeHours : 24;
+                            document.querySelector('#MinimumPlayDurationSeconds').value =
+                                config.MinimumPlayDurationSeconds !== undefined ? config.MinimumPlayDurationSeconds : 180;
+                            document.querySelector('#ShowUserAttribution').checked =
+                                config.ShowUserAttribution !== undefined ? config.ShowUserAttribution : true;
+                            document.querySelector('#IncludeAllVideoLibraries').checked =
+                                config.IncludeAllVideoLibraries !== undefined ? config.IncludeAllVideoLibraries : true;
+                            document.querySelector('#IncludeAllUsers').checked =
+                                config.IncludeAllUsers !== undefined ? config.IncludeAllUsers : true;
+                            document.querySelector('#EnableSidebarInjection').checked =
+                                config.EnableSidebarInjection !== undefined ? config.EnableSidebarInjection : true;
+                            document.querySelector('#SidebarLabel').value =
+                                config.SidebarLabel || 'JellyFeed';
+                            document.querySelector('#MaxItemsPerSection').value =
+                                config.MaxItemsPerSection !== undefined ? config.MaxItemsPerSection : 30;
+
+                            var ftEl = document.querySelector('#JellyFeedFileTransformStatus');
+                            var dbEl = document.querySelector('#JellyFeedDbStatus');
+
+                            if (meta._error) {
+                                setStatusLine(ftEl, false, 'Could not load diagnostics (' + meta._error + ').');
+                                setStatusLine(dbEl, false, 'Could not load libraries or users.');
+                            } else {
+                                var ftOk = Boolean(pick(meta, 'FileTransformationDetected', 'fileTransformationDetected'));
+                                var ftStatus = pick(meta, 'FileTransformationStatus', 'fileTransformationStatus') || '';
+                                setStatusLine(ftEl, ftOk, ftStatus);
+
+                                var dbStatus = pick(meta, 'DatabaseStatus', 'databaseStatus') || {};
+                                var dbOk = Boolean(pick(dbStatus, 'IsReadable', 'isReadable'));
+                                var videoCount = pick(dbStatus, 'VideoActivityCount', 'videoActivityCount') || 0;
+                                var dbMsg = pick(dbStatus, 'Message', 'message');
+                                setStatusLine(
+                                    dbEl,
+                                    dbOk,
+                                    dbOk
+                                        ? ('Playback Reporting database connected (' + videoCount + ' video play records).')
+                                        : (dbMsg || 'Playback Reporting database not available.')
+                                );
+
+                                var libs = pick(meta, 'VideoLibraries', 'videoLibraries') || [];
+                                var users = pick(meta, 'Users', 'users') || [];
+
+                                renderChecklist(
+                                    document.querySelector('#LibraryChecklistContainer'),
+                                    libs,
+                                    normalizeIdSet(config.IncludedLibraryIds),
+                                    'jf-library-checkbox',
+                                    function (lib, name) {
+                                        var type = pick(lib, 'CollectionType', 'collectionType');
+                                        return type ? (name + ' (' + type + ')') : name;
+                                    }
+                                );
+
+                                renderChecklist(
+                                    document.querySelector('#UserChecklistContainer'),
+                                    users,
+                                    normalizeIdSet(config.IncludedUserIds),
+                                    'jf-user-checkbox'
+                                );
+                            }
+
+                            updateChecklistVisibility();
+                            Dashboard.hideLoadingMsg();
+                        });
+                    });
+
+                document.querySelector('#JellyFeedConfigForm')
+                    .addEventListener('submit', function (e) {
+                        Dashboard.showLoadingMsg();
+
+                        ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId).then(function (config) {
+                            var age = parseInt(document.querySelector('#MinimumAgeHours').value, 10);
+                            var minDur = parseInt(document.querySelector('#MinimumPlayDurationSeconds').value, 10);
+                            var maxItems = parseInt(document.querySelector('#MaxItemsPerSection').value, 10);
+
+                            config.MinimumAgeHours = isNaN(age) ? 24 : Math.max(0, Math.min(696, age));
+                            config.MinimumPlayDurationSeconds = isNaN(minDur) ? 180 : Math.max(0, minDur);
+                            config.ShowUserAttribution = document.querySelector('#ShowUserAttribution').checked;
+                            config.IncludeAllVideoLibraries = document.querySelector('#IncludeAllVideoLibraries').checked;
+                            config.IncludeAllUsers = document.querySelector('#IncludeAllUsers').checked;
+                            config.EnableSidebarInjection = document.querySelector('#EnableSidebarInjection').checked;
+                            config.SidebarLabel = (document.querySelector('#SidebarLabel').value || 'JellyFeed').trim();
+                            config.MaxItemsPerSection = isNaN(maxItems) ? 30 : Math.max(1, Math.min(200, maxItems));
+
+                            config.IncludedLibraryIds = Array.prototype.slice
+                                .call(document.querySelectorAll('.jf-library-checkbox:checked'))
+                                .map(function (cb) { return cb.value; });
+
+                            config.IncludedUserIds = Array.prototype.slice
+                                .call(document.querySelectorAll('.jf-user-checkbox:checked'))
+                                .map(function (cb) { return cb.value; });
+
+                            ApiClient.updatePluginConfiguration(JellyFeedConfig.pluginUniqueId, config).then(function (result) {
+                                Dashboard.processPluginConfigurationUpdateResult(result);
+                            });
+                        });
+
+                        e.preventDefault();
+                        return false;
+                    });
+            })();
         </script>
     </div>
 </body>
