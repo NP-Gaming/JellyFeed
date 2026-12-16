@@ -14,14 +14,9 @@ public sealed record FeedResponse
     public FeedSectionDto WeekSection { get; init; } = new("week", "Past Week", "Yesterday – 7 days ago", Array.Empty<FeedItemDto>());
 
     /// <summary>
-    /// Gets the non-overlapping rolling past-month section (8-30 calendar days ago).
+    /// Gets the non-overlapping rolling past-month section (8-30 calendar days ago, excluding titles already in Past Week).
     /// </summary>
     public FeedSectionDto MonthSection { get; init; } = new("month", "Earlier This Month", "8–30 days ago", Array.Empty<FeedItemDto>());
-
-    /// <summary>
-    /// Gets the list of users available in the user filter (empty when attribution is disabled).
-    /// </summary>
-    public IReadOnlyList<FeedUserDto> AvailableUsers { get; init; } = Array.Empty<FeedUserDto>();
 
     /// <summary>
     /// Gets the media types present in the current feed for building type filter pills.

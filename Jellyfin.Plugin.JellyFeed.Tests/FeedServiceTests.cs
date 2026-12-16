@@ -12,7 +12,7 @@ public sealed class FeedServiceTests
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 16, 18, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void GetFeed_SeparatesCalendarDayWeekAndMonthAndGroupsEpisodes()
+    public void GetFeed_SeparatesCalendarDayWeekAndMonthAndDeduplicatesSeriesIntoPastWeekOnly()
     {
         var currentUserId = Guid.NewGuid();
         var alice = new FeedUserDto(Guid.NewGuid(), "Alice", true);
@@ -24,10 +24,11 @@ public sealed class FeedServiceTests
         var movieYesterdayLateId = Guid.NewGuid();
         var movieTodayId = Guid.NewGuid();
         var movieMonthId = Guid.NewGuid();
-        var seriesId = Guid.NewGuid();
-        var ep1Id = Guid.NewGuid();
-        var ep2Id = Guid.NewGuid();
-        var ep3Id = Guid.NewGuid();
+        var ongoingSeriesId = Guid.NewGuid();
+        var monthOnlySeriesId = Guid.NewGuid();
+        var epMonthOld = Guid.NewGuid();
+        var epWeekRecent = Guid.NewGuid();
+        var epMonthOnlyShow = Guid.NewGuid();
         var tooOldId = Guid.NewGuid();
 
         var todayMidnight = FixedNow.LocalDateTime.Date;
@@ -36,12 +37,15 @@ public sealed class FeedServiceTests
         {
             // Today at 00:05 -> excluded by default MinimumAgeDays = 1 (before today)
             new(todayMidnight.AddMinutes(5), alice.Id, movieTodayId, "Movie", "Watched Today", 3600),
-            // Yesterday at 23:30 (only ~18.5h ago, but BEFORE today's midnight -> INCLUDED!)
+            // Yesterday at 23:30 -> INCLUDED in Past Week
             new(todayMidnight.AddMinutes(-30), alice.Id, movieYesterdayLateId, "Movie", "Arrival", 6000),
-            new(todayMidnight.AddDays(-3).AddHours(20), bob.Id, ep3Id, "Episode", "Severance S1E3", 2800),
-            new(todayMidnight.AddDays(-4).AddHours(20), bob.Id, ep1Id, "Episode", "Severance S1E1", 2900),
-            new(todayMidnight.AddDays(-4).AddHours(21), bob.Id, ep2Id, "Episode", "Severance S1E2", 2700),
+            // Ongoing Series watched BOTH 20 days ago and 3 days ago -> appears ONLY in Past Week!
+            new(todayMidnight.AddDays(-3).AddHours(20), bob.Id, epWeekRecent, "Episode", "Severance S1E4", 2800),
+            new(todayMidnight.AddDays(-20).AddHours(20), bob.Id, epMonthOld, "Episode", "Severance S1E1", 2900),
+            // Month-only Movie & Month-only Series -> appear in Earlier This Month
             new(todayMidnight.AddDays(-12).AddHours(19), alice.Id, movieMonthId, "Movie", "Blade Runner 2049", 9000),
+            new(todayMidnight.AddDays(-15).AddHours(19), alice.Id, epMonthOnlyShow, "Episode", "Dark S1E1", 3200),
+            // Older than 30 days -> excluded
             new(todayMidnight.AddDays(-35), bob.Id, tooOldId, "Movie", "Way Too Old", 5000)
         };
 
@@ -53,9 +57,9 @@ public sealed class FeedServiceTests
                 [movieYesterdayLateId] = MovieItem(movieYesterdayLateId, "Arrival", moviesLib, visible: true, watched: true, runtimeSeconds: 7200),
                 [movieMonthId] = MovieItem(movieMonthId, "Blade Runner 2049", moviesLib, visible: true, watched: false, runtimeSeconds: 9800),
                 [tooOldId] = MovieItem(tooOldId, "Way Too Old", moviesLib, visible: true, watched: false, runtimeSeconds: 6000),
-                [ep1Id] = EpisodeItem(seriesId, ep1Id, "Severance", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
-                [ep2Id] = EpisodeItem(seriesId, ep2Id, "Severance", showsLib, 1, 2, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
-                [ep3Id] = EpisodeItem(seriesId, ep3Id, "Severance", showsLib, 1, 3, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000)
+                [epWeekRecent] = EpisodeItem(ongoingSeriesId, epWeekRecent, "Severance", showsLib, 1, 4, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [epMonthOld] = EpisodeItem(ongoingSeriesId, epMonthOld, "Severance", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [epMonthOnlyShow] = EpisodeItem(monthOnlySeriesId, epMonthOnlyShow, "Dark", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3300)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration());
@@ -68,23 +72,60 @@ public sealed class FeedServiceTests
         Assert.Equal("Yesterday – 7 days ago", response.WeekSection.Subtitle);
         Assert.Equal("8–30 days ago", response.MonthSection.Subtitle);
 
-        // Week section: Arrival (yesterday 23:30) + grouped Severance (3 episodes)
+        // Week section: Arrival + Severance
         Assert.Equal(2, response.WeekSection.Items.Count);
         Assert.Equal("Arrival", response.WeekSection.Items[0].Title);
         Assert.True(response.WeekSection.Items[0].WatchedByCurrentUser);
-        Assert.Equal("Alice", response.WeekSection.Items[0].Watcher?.Name);
+        Assert.Single(response.WeekSection.Items[0].Watchers);
+        Assert.Equal("Alice", response.WeekSection.Items[0].Watchers[0].Name);
 
         var showCard = response.WeekSection.Items[1];
-        Assert.Equal(seriesId, showCard.ItemId);
+        Assert.Equal(ongoingSeriesId, showCard.ItemId);
         Assert.Equal("Series", showCard.MediaType);
-        Assert.Equal(3, showCard.EpisodeCount);
-        Assert.Equal("S1 E1–E3 (3 eps)", showCard.EpisodeSummary);
-        Assert.Equal("Bob", showCard.Watcher?.Name);
+        Assert.Single(showCard.Watchers);
+        Assert.Equal("Bob", showCard.Watchers[0].Name);
         Assert.False(showCard.WatchedByCurrentUser);
 
-        // Month section (non-overlapping 8-30d): Blade Runner 2049 ONLY
-        Assert.Single(response.MonthSection.Items);
-        Assert.Equal("Blade Runner 2049", response.MonthSection.Items[0].Title);
+        // Month section: Blade Runner 2049 + Dark; Severance is NOT duplicated into Month!
+        Assert.Equal(2, response.MonthSection.Items.Count);
+        Assert.DoesNotContain(response.MonthSection.Items, i => i.ItemId == ongoingSeriesId);
+        Assert.Contains(response.MonthSection.Items, i => i.Title == "Blade Runner 2049");
+        Assert.Contains(response.MonthSection.Items, i => i.Title == "Dark");
+    }
+
+    [Fact]
+    public void GetFeed_CombinesMultipleUsersWatchingSameTitleIntoOneCard()
+    {
+        var currentUserId = Guid.NewGuid();
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", true);
+        var bob = new FeedUserDto(Guid.NewGuid(), "Bob", false);
+        var lib = Guid.NewGuid();
+        var sharedMovie = Guid.NewGuid();
+
+        var todayMidnight = FixedNow.LocalDateTime.Date;
+        var records = new List<PlaybackActivityRecord>
+        {
+            new(todayMidnight.AddDays(-2), alice.Id, sharedMovie, "Movie", "Dune", 5000),
+            new(todayMidnight.AddDays(-3), bob.Id, sharedMovie, "Movie", "Dune", 4500)
+        };
+
+        var catalog = new FakeCatalog(
+            [alice, bob],
+            new Dictionary<Guid, ResolvedVideoItem>
+            {
+                [sharedMovie] = MovieItem(sharedMovie, "Dune", lib, visible: true, watched: false, runtimeSeconds: 9000)
+            });
+
+        var service = CreateService(records, catalog, new PluginConfiguration { ShowUserAttribution = true });
+        var response = service.GetFeed(currentUserId, new FeedQueryOptions());
+
+        // Single deduplicated card with both watchers ordered most-recent first (Alice, then Bob)
+        Assert.Single(response.WeekSection.Items);
+        var card = response.WeekSection.Items[0];
+        Assert.Equal("Dune", card.Title);
+        Assert.Equal(2, card.Watchers.Count);
+        Assert.Equal("Alice", card.Watchers[0].Name);
+        Assert.Equal("Bob", card.Watchers[1].Name);
     }
 
     [Fact]
@@ -176,7 +217,7 @@ public sealed class FeedServiceTests
     }
 
     [Fact]
-    public void GetFeed_WhenAttributionDisabled_StripsUsersAndIgnoresUserFilter()
+    public void GetFeed_WhenAttributionDisabled_StripsWatchers()
     {
         var currentUserId = Guid.NewGuid();
         var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
@@ -201,17 +242,16 @@ public sealed class FeedServiceTests
         var config = new PluginConfiguration { ShowUserAttribution = false };
         var service = CreateService(records, catalog, config);
 
-        var response = service.GetFeed(currentUserId, new FeedQueryOptions(FilterUserId: Guid.NewGuid()));
+        var response = service.GetFeed(currentUserId, new FeedQueryOptions());
 
         Assert.False(response.ShowUserAttribution);
-        Assert.Empty(response.AvailableUsers);
         Assert.Single(response.WeekSection.Items);
-        Assert.Null(response.WeekSection.Items[0].Watcher);
+        Assert.Empty(response.WeekSection.Items[0].Watchers);
         Assert.Equal(2, response.WeekSection.Items[0].PlayCount);
     }
 
     [Fact]
-    public void GetFeed_FiltersByUserTypeAndHideFullyWatched()
+    public void GetFeed_FiltersByTypeAndHideFullyWatched()
     {
         var currentUserId = Guid.NewGuid();
         var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
@@ -249,11 +289,10 @@ public sealed class FeedServiceTests
         var seriesOnlyResp = service.GetFeed(currentUserId, new FeedQueryOptions(MediaType: "Series"));
         Assert.Single(seriesOnlyResp.WeekSection.Items);
         Assert.Equal("Ongoing Show", seriesOnlyResp.WeekSection.Items[0].Title);
-        Assert.Equal(2, seriesOnlyResp.AvailableUsers.Count);
 
-        var combinedResp = service.GetFeed(currentUserId, new FeedQueryOptions(FilterUserId: alice.Id, MediaType: "Movie", HideWatched: true));
-        Assert.Single(combinedResp.WeekSection.Items);
-        Assert.Equal("Fresh Movie", combinedResp.WeekSection.Items[0].Title);
+        var moviesUnwatchedResp = service.GetFeed(currentUserId, new FeedQueryOptions(MediaType: "Movie", HideWatched: true));
+        Assert.Single(moviesUnwatchedResp.WeekSection.Items);
+        Assert.Equal("Fresh Movie", moviesUnwatchedResp.WeekSection.Items[0].Title);
     }
 
     private static FeedService CreateService(
