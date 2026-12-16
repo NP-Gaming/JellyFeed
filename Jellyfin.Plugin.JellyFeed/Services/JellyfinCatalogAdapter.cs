@@ -53,10 +53,7 @@ public sealed class JellyfinCatalogAdapter : IJellyfinCatalogAdapter
         var result = new Dictionary<Guid, FeedUserDto>();
         foreach (var user in _userManager.GetUsers())
         {
-            result[user.Id] = new FeedUserDto(
-                user.Id,
-                user.Username,
-                user.ProfileImage is not null);
+            result[user.Id] = new FeedUserDto(user.Id, user.Username);
         }
 
         return result;
@@ -108,10 +105,7 @@ public sealed class JellyfinCatalogAdapter : IJellyfinCatalogAdapter
                 LibraryIds = libraryIds,
                 IsVisibleToCurrentUser = isVisible,
                 IsFullyWatchedByCurrentUser = isFullyWatched,
-                ItemRuntimeSeconds = TicksToSeconds(episode.RunTimeTicks ?? series.RunTimeTicks),
-                EpisodeId = episode.Id,
-                SeasonNumber = episode.ParentIndexNumber,
-                EpisodeNumber = episode.IndexNumber
+                ItemRuntimeSeconds = TicksToSeconds(episode.RunTimeTicks ?? series.RunTimeTicks)
             };
         }
 

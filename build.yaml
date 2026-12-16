@@ -1,17 +1,18 @@
 ---
 name: "JellyFeed"
 guid: "6467207c-ec5a-4382-9ac7-6d3cc1843ed4"
-version: "0.1.0.0"
+version: "1.0.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
-overview: "Social activity feed for Jellyfin to see what other users have been watching."
+imageUrl: "https://raw.githubusercontent.com/NP-Gaming/JellyFeed/master/assets/logo.png"
+overview: "See what other users on your Jellyfin server have been watching to get inspired."
 description: >
-  Adds a JellyFeed activity feed page to Jellyfin 12 via Plugin Pages
-  (powered by File Transformation) and Playback Reporting history so users
-  can discover what others on the server have been watching.
+  Adds a JellyFeed social video activity feed page to Jellyfin 12 via Plugin Pages
+  (powered by File Transformation) and Playback Reporting history, with calendar-day
+  privacy delay, per-library/per-user allowlists, and native watched indicators.
 category: "General"
 owner: "NP-Gaming"
 artifacts:
 - "Jellyfin.Plugin.JellyFeed.dll"
 changelog: >
-  Initial JellyFeed project setup for Jellyfin 12 (.NET 10).
+  Initial 1.0.0.0 release of JellyFeed for Jellyfin 12 (.NET 10).

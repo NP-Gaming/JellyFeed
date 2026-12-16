@@ -15,8 +15,8 @@ public sealed class FeedServiceTests
     public void GetFeed_SeparatesCalendarDayWeekAndMonthAndDeduplicatesSeriesIntoPastWeekOnly()
     {
         var currentUserId = Guid.NewGuid();
-        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", true);
-        var bob = new FeedUserDto(Guid.NewGuid(), "Bob", false);
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice");
+        var bob = new FeedUserDto(Guid.NewGuid(), "Bob");
 
         var moviesLib = Guid.NewGuid();
         var showsLib = Guid.NewGuid();
@@ -57,9 +57,9 @@ public sealed class FeedServiceTests
                 [movieYesterdayLateId] = MovieItem(movieYesterdayLateId, "Arrival", moviesLib, visible: true, watched: true, runtimeSeconds: 7200),
                 [movieMonthId] = MovieItem(movieMonthId, "Blade Runner 2049", moviesLib, visible: true, watched: false, runtimeSeconds: 9800),
                 [tooOldId] = MovieItem(tooOldId, "Way Too Old", moviesLib, visible: true, watched: false, runtimeSeconds: 6000),
-                [epWeekRecent] = EpisodeItem(ongoingSeriesId, epWeekRecent, "Severance", showsLib, 1, 4, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
-                [epMonthOld] = EpisodeItem(ongoingSeriesId, epMonthOld, "Severance", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
-                [epMonthOnlyShow] = EpisodeItem(monthOnlySeriesId, epMonthOnlyShow, "Dark", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3300)
+                [epWeekRecent] = EpisodeItem(ongoingSeriesId, "Severance", showsLib, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [epMonthOld] = EpisodeItem(ongoingSeriesId, "Severance", showsLib, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [epMonthOnlyShow] = EpisodeItem(monthOnlySeriesId, "Dark", showsLib, visible: true, seriesFullyWatched: false, runtimeSeconds: 3300)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration());
@@ -97,8 +97,8 @@ public sealed class FeedServiceTests
     public void GetFeed_CombinesMultipleUsersWatchingSameTitleIntoOneCard()
     {
         var currentUserId = Guid.NewGuid();
-        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", true);
-        var bob = new FeedUserDto(Guid.NewGuid(), "Bob", false);
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice");
+        var bob = new FeedUserDto(Guid.NewGuid(), "Bob");
         var lib = Guid.NewGuid();
         var sharedMovie = Guid.NewGuid();
 
@@ -132,7 +132,7 @@ public sealed class FeedServiceTests
     public void GetFeed_FiltersByPercentageOfItemRuntime()
     {
         var currentUserId = Guid.NewGuid();
-        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice");
         var lib = Guid.NewGuid();
 
         var longMovieShortPlay = Guid.NewGuid(); // 120 min (7200s), watched 600s (8.3% < 10%) -> EXCLUDED
@@ -155,7 +155,7 @@ public sealed class FeedServiceTests
             {
                 [longMovieShortPlay] = MovieItem(longMovieShortPlay, "Epic Movie", lib, visible: true, watched: false, runtimeSeconds: 7200),
                 [longMoviePausedResume] = MovieItem(longMoviePausedResume, "Resumed Movie", lib, visible: true, watched: false, runtimeSeconds: 7200),
-                [shortEpisode] = EpisodeItem(seriesId, shortEpisode, "Anime", lib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 1200)
+                [shortEpisode] = EpisodeItem(seriesId, "Anime", lib, visible: true, seriesFullyWatched: false, runtimeSeconds: 1200)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration { MinimumPlayPercent = 10 });
@@ -171,8 +171,8 @@ public sealed class FeedServiceTests
     public void GetFeed_RespectsLibraryAllowlistUserAllowlistAndJellyfinVisibility()
     {
         var currentUserId = Guid.NewGuid();
-        var allowedUser = new FeedUserDto(Guid.NewGuid(), "AllowedUser", false);
-        var excludedUser = new FeedUserDto(Guid.NewGuid(), "ExcludedUser", false);
+        var allowedUser = new FeedUserDto(Guid.NewGuid(), "AllowedUser");
+        var excludedUser = new FeedUserDto(Guid.NewGuid(), "ExcludedUser");
 
         var allowedLib = Guid.NewGuid();
         var excludedLib = Guid.NewGuid();
@@ -220,8 +220,8 @@ public sealed class FeedServiceTests
     public void GetFeed_WhenAttributionDisabled_StripsWatchers()
     {
         var currentUserId = Guid.NewGuid();
-        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
-        var bob = new FeedUserDto(Guid.NewGuid(), "Bob", false);
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice");
+        var bob = new FeedUserDto(Guid.NewGuid(), "Bob");
         var lib = Guid.NewGuid();
         var sharedMovie = Guid.NewGuid();
 
@@ -254,8 +254,8 @@ public sealed class FeedServiceTests
     public void GetFeed_FiltersByTypeAndHideFullyWatched()
     {
         var currentUserId = Guid.NewGuid();
-        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
-        var bob = new FeedUserDto(Guid.NewGuid(), "Bob", false);
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice");
+        var bob = new FeedUserDto(Guid.NewGuid(), "Bob");
         var lib = Guid.NewGuid();
 
         var watchedMovie = Guid.NewGuid();
@@ -277,7 +277,7 @@ public sealed class FeedServiceTests
             {
                 [watchedMovie] = MovieItem(watchedMovie, "Already Seen", lib, visible: true, watched: true, runtimeSeconds: 6000),
                 [unwatchedMovie] = MovieItem(unwatchedMovie, "Fresh Movie", lib, visible: true, watched: false, runtimeSeconds: 6000),
-                [epId] = EpisodeItem(partiallyWatchedShow, epId, "Ongoing Show", lib, 1, 2, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000)
+                [epId] = EpisodeItem(partiallyWatchedShow, "Ongoing Show", lib, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration());
@@ -325,11 +325,8 @@ public sealed class FeedServiceTests
 
     private static ResolvedVideoItem EpisodeItem(
         Guid seriesId,
-        Guid episodeId,
         string seriesTitle,
         Guid libraryId,
-        int season,
-        int episode,
         bool visible,
         bool seriesFullyWatched,
         long runtimeSeconds)
@@ -344,10 +341,7 @@ public sealed class FeedServiceTests
             LibraryIds = [libraryId],
             IsVisibleToCurrentUser = visible,
             IsFullyWatchedByCurrentUser = seriesFullyWatched,
-            ItemRuntimeSeconds = runtimeSeconds,
-            EpisodeId = episodeId,
-            SeasonNumber = season,
-            EpisodeNumber = episode
+            ItemRuntimeSeconds = runtimeSeconds
         };
     }
 
