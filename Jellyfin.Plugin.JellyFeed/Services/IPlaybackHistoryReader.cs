@@ -16,14 +16,12 @@ public interface IPlaybackHistoryReader
     PlaybackDatabaseStatus GetDatabaseStatus();
 
     /// <summary>
-    /// Reads video playback activity rows whose timestamp falls within [<paramref name="windowStartLocal"/>, <paramref name="windowEndLocal"/>].
+    /// Reads video playback activity rows whose timestamp falls within [<paramref name="windowStartLocal"/>, <paramref name="windowEndExclusiveLocal"/>).
     /// </summary>
     /// <param name="windowStartLocal">Inclusive lower bound in server local time.</param>
-    /// <param name="windowEndLocal">Inclusive upper bound in server local time.</param>
-    /// <param name="minimumPlayDurationSeconds">Minimum play duration in seconds.</param>
+    /// <param name="windowEndExclusiveLocal">Exclusive upper bound in server local time (e.g. today at 00:00:00).</param>
     /// <returns>Matching video playback records ordered newest first.</returns>
     IReadOnlyList<PlaybackActivityRecord> ReadVideoActivity(
         DateTime windowStartLocal,
-        DateTime windowEndLocal,
-        int minimumPlayDurationSeconds);
+        DateTime windowEndExclusiveLocal);
 }

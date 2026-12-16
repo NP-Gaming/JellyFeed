@@ -28,7 +28,8 @@ dotnet build Jellyfin.Plugin.JellyFeed.slnx --no-restore
 dotnet publish Jellyfin.Plugin.JellyFeed.slnx --no-restore --configuration Release
 ```
 
-- Always keep `<ExcludeAssets>runtime</ExcludeAssets>` on `Jellyfin.Controller` and `Jellyfin.Model`.
+- Always keep `<ExcludeAssets>runtime</ExcludeAssets>` on `Jellyfin.Controller`, `Jellyfin.Model`, and `Microsoft.Data.Sqlite.Core`.
+- Keep `Microsoft.Data.Sqlite.Core` pinned at `10.0.0` (not newer `10.0.x` patches) so `.NET` rolls forward cleanly to whichever `Microsoft.Data.Sqlite` `10.0.x` version the user's Jellyfin 12 server ships.
 - `<GenerateDocumentationFile>true</GenerateDocumentationFile>` and `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` are enabled, so every public type and member needs XML documentation comments.
 
 ## Companion Plugin Integration Conventions

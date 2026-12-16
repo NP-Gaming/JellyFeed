@@ -8,12 +8,14 @@ using Jellyfin.Plugin.JellyFeed.Models;
 namespace Jellyfin.Plugin.JellyFeed.Services;
 
 /// <summary>
-/// Builds non-overlapping rolling Past Week (1-7 days) and Earlier This Month (8-30 days) video activity feeds.
+/// Builds non-overlapping calendar-day Past Week and Earlier This Month video activity feeds
+/// with percentage-of-runtime watch duration filtering.
 /// </summary>
 public sealed class FeedService : IFeedService
 {
     private const int WeekWindowDays = 7;
     private const int MonthWindowDays = 30;
+    private const int FallbackMinDurationSecondsWhenRuntimeUnknown = 60;
 
     private readonly IPlaybackHistoryReader _historyReader;
     private readonly IJellyfinCatalogAdapter _catalog;
@@ -64,13 +66,13 @@ public sealed class FeedService : IFeedService
         ArgumentNullException.ThrowIfNull(options);
 
         var config = _configProvider();
-        var minAgeHours = Math.Clamp(config.MinimumAgeHours, 0, 24 * (MonthWindowDays - 1));
+        var minAgeDays = Math.Clamp(config.MinimumAgeDays, 0, MonthWindowDays - 1);
+        var minPlayPercent = Math.Clamp(config.MinimumPlayPercent, 0, 100);
         var maxItemsPerSection = Math.Clamp(config.MaxItemsPerSection, 1, 200);
-        var minDuration = Math.Max(0, config.MinimumPlayDurationSeconds);
         var showAttribution = config.ShowUserAttribution;
 
         var dbStatus = _historyReader.GetDatabaseStatus();
-        var weekSubtitle = FormatWeekSubtitle(minAgeHours);
+        var weekSubtitle = FormatWeekSubtitle(minAgeDays);
         const string MonthSubtitle = "8–30 days ago";
 
         if (!dbStatus.IsReadable)
@@ -80,34 +82,42 @@ public sealed class FeedService : IFeedService
                 WeekSection = new FeedSectionDto("week", "Past Week", weekSubtitle, Array.Empty<FeedItemDto>()),
                 MonthSection = new FeedSectionDto("month", "Earlier This Month", MonthSubtitle, Array.Empty<FeedItemDto>()),
                 ShowUserAttribution = showAttribution,
-                MinimumAgeHours = minAgeHours,
+                MinimumAgeDays = minAgeDays,
+                MinimumPlayPercent = minPlayPercent,
                 DatabaseAvailable = false,
                 StatusMessage = dbStatus.Message ?? "Playback Reporting database is not available."
             };
         }
 
+        // Calendar-day boundaries in server local time:
+        // MinimumAgeDays = 1 => cutoffExclusive = today at 00:00:00 (only activity before today / midnight).
+        // MinimumAgeDays = 0 => cutoffExclusive = now + 1 tick (includes today).
         var nowLocal = _timeProvider.GetLocalNow().DateTime;
-        var cutoffLocal = nowLocal.AddHours(-minAgeHours);
-        var weekStartLocal = nowLocal.AddDays(-WeekWindowDays);
-        var monthStartLocal = nowLocal.AddDays(-MonthWindowDays);
+        var todayMidnight = nowLocal.Date;
+        var cutoffExclusiveLocal = minAgeDays == 0
+            ? nowLocal.AddTicks(1)
+            : todayMidnight.AddDays(-(minAgeDays - 1));
+        var weekStartLocal = todayMidnight.AddDays(-WeekWindowDays);
+        var monthStartLocal = todayMidnight.AddDays(-MonthWindowDays);
 
-        var rawRecords = _historyReader.ReadVideoActivity(monthStartLocal, cutoffLocal, minDuration);
+        var rawRecords = _historyReader.ReadVideoActivity(monthStartLocal, cutoffExclusiveLocal);
 
         var usersById = _catalog.GetUsersById();
         var allowedUserIds = ParseGuidSet(config.IncludedUserIds);
         var allowedLibraryIds = ParseGuidSet(config.IncludedLibraryIds);
 
-        // Resolve and authorize every candidate record once so filter options reflect all accessible data.
         var itemCache = new Dictionary<Guid, ResolvedVideoItem?>();
-        var enrichedWeek = new List<EnrichedPlay>();
-        var enrichedMonth = new List<EnrichedPlay>();
-        var availableUsersMap = new Dictionary<Guid, FeedUserDto>();
-        var availableTypesSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidateWeek = new List<EnrichedPlay>();
+        var candidateMonth = new List<EnrichedPlay>();
 
         foreach (var record in rawRecords)
         {
-            // Strictly re-enforce the semi-private age embargo and 30-day rolling window.
-            if (record.DateCreated > cutoffLocal || record.DateCreated < monthStartLocal)
+            if (record.DateCreated >= cutoffExclusiveLocal || record.DateCreated < monthStartLocal)
+            {
+                continue;
+            }
+
+            if (record.PlayDurationSeconds <= 0)
             {
                 continue;
             }
@@ -138,29 +148,40 @@ public sealed class FeedService : IFeedService
                 continue;
             }
 
-            if (showAttribution)
-            {
-                availableUsersMap[watcher.Id] = watcher;
-            }
-
-            availableTypesSet.Add(resolved.MediaType);
-
             var enriched = new EnrichedPlay(record, resolved, watcher);
             if (record.DateCreated >= weekStartLocal)
             {
-                enrichedWeek.Add(enriched);
+                candidateWeek.Add(enriched);
             }
             else
             {
-                enrichedMonth.Add(enriched);
+                candidateMonth.Add(enriched);
             }
+        }
+
+        // Apply minimum watch percentage per (watcher, source video item) within each section so paused/resumed
+        // sessions combine cleanly while accidental short plays below MinimumPlayPercent% are excluded.
+        var qualifiedWeek = FilterByMinimumWatchPercent(candidateWeek, minPlayPercent);
+        var qualifiedMonth = FilterByMinimumWatchPercent(candidateMonth, minPlayPercent);
+
+        var availableUsersMap = new Dictionary<Guid, FeedUserDto>();
+        var availableTypesSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var play in qualifiedWeek.Concat(qualifiedMonth))
+        {
+            if (showAttribution)
+            {
+                availableUsersMap[play.Watcher.Id] = play.Watcher;
+            }
+
+            availableTypesSet.Add(play.Item.MediaType);
         }
 
         var effectiveUserFilter = showAttribution ? options.FilterUserId : null;
         var normalizedTypeFilter = NormalizeMediaTypeFilter(options.MediaType);
 
         var weekItems = BuildSectionItems(
-            enrichedWeek,
+            qualifiedWeek,
             showAttribution,
             effectiveUserFilter,
             normalizedTypeFilter,
@@ -168,7 +189,7 @@ public sealed class FeedService : IFeedService
             maxItemsPerSection);
 
         var monthItems = BuildSectionItems(
-            enrichedMonth,
+            qualifiedMonth,
             showAttribution,
             effectiveUserFilter,
             normalizedTypeFilter,
@@ -187,10 +208,46 @@ public sealed class FeedService : IFeedService
             AvailableUsers = availableUsers,
             AvailableMediaTypes = orderedTypes,
             ShowUserAttribution = showAttribution,
-            MinimumAgeHours = minAgeHours,
+            MinimumAgeDays = minAgeDays,
+            MinimumPlayPercent = minPlayPercent,
             DatabaseAvailable = true,
             StatusMessage = null
         };
+    }
+
+    private static List<EnrichedPlay> FilterByMinimumWatchPercent(List<EnrichedPlay> plays, int minPlayPercent)
+    {
+        if (plays.Count == 0 || minPlayPercent <= 0)
+        {
+            return plays;
+        }
+
+        var qualifying = new List<EnrichedPlay>();
+
+        // Group by (WatcherId, SourceItemId) where SourceItemId is the specific movie or episode.
+        foreach (var group in plays.GroupBy(p => (p.Watcher.Id, p.Record.ItemId)))
+        {
+            var groupList = group.ToList();
+            long totalPlayedSeconds = groupList.Sum(p => (long)Math.Max(0, p.Record.PlayDurationSeconds));
+            var runtimeSeconds = groupList[0].Item.ItemRuntimeSeconds;
+
+            bool meetsThreshold;
+            if (runtimeSeconds is > 0)
+            {
+                meetsThreshold = (totalPlayedSeconds * 100.0) >= (runtimeSeconds.Value * (double)minPlayPercent);
+            }
+            else
+            {
+                meetsThreshold = totalPlayedSeconds >= FallbackMinDurationSecondsWhenRuntimeUnknown;
+            }
+
+            if (meetsThreshold)
+            {
+                qualifying.AddRange(groupList);
+            }
+        }
+
+        return qualifying;
     }
 
     private static List<FeedItemDto> BuildSectionItems(
@@ -318,20 +375,14 @@ public sealed class FeedService : IFeedService
             episodes.Count);
     }
 
-    private static string FormatWeekSubtitle(int minAgeHours)
+    private static string FormatWeekSubtitle(int minAgeDays)
     {
-        if (minAgeHours <= 0)
+        return minAgeDays switch
         {
-            return "Last 7 days";
-        }
-
-        if (minAgeHours % 24 == 0)
-        {
-            var days = minAgeHours / 24;
-            return string.Format(CultureInfo.InvariantCulture, "{0}–7 days ago", days);
-        }
-
-        return string.Format(CultureInfo.InvariantCulture, "{0}h–7 days ago", minAgeHours);
+            0 => "Today – 7 days ago",
+            1 => "Yesterday – 7 days ago",
+            _ => string.Format(CultureInfo.InvariantCulture, "{0}–7 days ago", minAgeDays)
+        };
     }
 
     private static string? NormalizeMediaTypeFilter(string? rawType)

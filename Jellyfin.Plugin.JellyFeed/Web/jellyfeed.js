@@ -443,14 +443,12 @@
                     return;
                 }
 
-                var minAge = pick(data, 'MinimumAgeHours', 'minimumAgeHours');
-                if (subtitleEl && typeof minAge === 'number') {
-                    var delayText = minAge >= 24 && minAge % 24 === 0
-                        ? ((minAge / 24) === 1 ? '1-day' : (minAge / 24) + '-day')
-                        : (minAge + '-hour');
-                    subtitleEl.textContent = minAge > 0
-                        ? ('Video activity from your server (' + delayText + ' privacy delay). Green border marks titles you have fully watched.')
-                        : 'Video activity from your server. Green border marks titles you have fully watched.';
+                var minAgeDays = pick(data, 'MinimumAgeDays', 'minimumAgeDays');
+                if (subtitleEl && typeof minAgeDays === 'number') {
+                    var delayText = minAgeDays === 0
+                        ? 'including today'
+                        : (minAgeDays === 1 ? 'activity before today' : ('activity at least ' + minAgeDays + ' calendar days old'));
+                    subtitleEl.textContent = 'Video ' + delayText + '. Green border marks titles you have fully watched.';
                 }
 
                 renderFilters(data);

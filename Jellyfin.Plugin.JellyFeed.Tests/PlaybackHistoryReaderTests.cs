@@ -41,7 +41,8 @@ public sealed class PlaybackHistoryReaderTests : IDisposable
         var reader = new PlaybackHistoryReader(_dbPath, NullLogger<PlaybackHistoryReader>.Instance);
 
         var status = reader.GetDatabaseStatus();
-        var rows = reader.ReadVideoActivity(DateTime.Now.AddDays(-30), DateTime.Now.AddHours(-24), 180);
+        var todayMidnight = DateTime.Today;
+        var rows = reader.ReadVideoActivity(todayMidnight.AddDays(-30), todayMidnight);
 
         Assert.False(status.DatabaseExists);
         Assert.False(status.IsReadable);
@@ -50,30 +51,30 @@ public sealed class PlaybackHistoryReaderTests : IDisposable
     }
 
     [Fact]
-    public void ReadVideoActivity_EnforcesVideoOnlyDurationAndTimeWindow()
+    public void ReadVideoActivity_EnforcesVideoOnlyAndCalendarDayExclusiveCutoff()
     {
-        var now = new DateTime(2026, 12, 16, 18, 0, 0, DateTimeKind.Local);
+        var todayMidnight = new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Local);
         var userA = Guid.NewGuid();
-        var movieOld = Guid.NewGuid();
-        var movieTooRecent = Guid.NewGuid();
+        var movieYesterdayLate = Guid.NewGuid();
+        var movieTodayEarly = Guid.NewGuid();
         var episodeWeek = Guid.NewGuid();
         var audioTrack = Guid.NewGuid();
-        var shortMovie = Guid.NewGuid();
+        var zeroDurationMovie = Guid.NewGuid();
 
         CreateSampleDatabase(conn =>
         {
-            // 2 days ago (included) - Playback Reporting stores GUIDs in "N" format
-            InsertRow(conn, now.AddDays(-2), userA.ToString("N"), movieOld.ToString("N"), "Movie", "Dune", 5400);
-            // 12 hours ago (excluded by 24h embargo)
-            InsertRow(conn, now.AddHours(-12), userA.ToString("N"), movieTooRecent.ToString("N"), "Movie", "Too Fresh", 3600);
-            // 23h59m ago (excluded by 24h embargo)
-            InsertRow(conn, now.AddHours(-24).AddMinutes(1), userA.ToString("N"), Guid.NewGuid().ToString("N"), "Movie", "Just Under 24h", 3600);
-            // 5 days ago episode (included, hyphenated GUID format also supported)
-            InsertRow(conn, now.AddDays(-5), userA.ToString("D"), episodeWeek.ToString("D"), "Episode", "Show - s01e01", 2400);
-            // 3 days ago Audio (excluded: video-only)
-            InsertRow(conn, now.AddDays(-3), userA.ToString("N"), audioTrack.ToString("N"), "Audio", "Song", 300);
-            // 4 days ago Movie under 180s minimum duration (excluded)
-            InsertRow(conn, now.AddDays(-4), userA.ToString("N"), shortMovie.ToString("N"), "Movie", "Accidental Click", 45);
+            // Yesterday at 23:55 (INCLUDED — before today's midnight!)
+            InsertRow(conn, todayMidnight.AddMinutes(-5), userA.ToString("N"), movieYesterdayLate.ToString("N"), "Movie", "Dune", 5400);
+            // Today at 00:00:00 (EXCLUDED — at or after today's midnight)
+            InsertRow(conn, todayMidnight, userA.ToString("N"), movieTodayEarly.ToString("N"), "Movie", "Midnight Play", 3600);
+            // Today at 10:30 (EXCLUDED)
+            InsertRow(conn, todayMidnight.AddHours(10.5), userA.ToString("N"), Guid.NewGuid().ToString("N"), "Movie", "Morning Play", 3600);
+            // 5 days ago episode (INCLUDED, hyphenated GUID format also supported)
+            InsertRow(conn, todayMidnight.AddDays(-5).AddHours(20), userA.ToString("D"), episodeWeek.ToString("D"), "Episode", "Show - s01e01", 2400);
+            // 3 days ago Audio (EXCLUDED: video-only)
+            InsertRow(conn, todayMidnight.AddDays(-3).AddHours(12), userA.ToString("N"), audioTrack.ToString("N"), "Audio", "Song", 300);
+            // 4 days ago 0-second play (EXCLUDED)
+            InsertRow(conn, todayMidnight.AddDays(-4).AddHours(12), userA.ToString("N"), zeroDurationMovie.ToString("N"), "Movie", "Zero Sec", 0);
         });
 
         var reader = new PlaybackHistoryReader(_dbPath, NullLogger<PlaybackHistoryReader>.Instance);
@@ -83,10 +84,10 @@ public sealed class PlaybackHistoryReaderTests : IDisposable
         Assert.True(status.IsReadable);
         Assert.Equal(5, status.VideoActivityCount);
 
-        var rows = reader.ReadVideoActivity(now.AddDays(-30), now.AddHours(-24), minimumPlayDurationSeconds: 180);
+        var rows = reader.ReadVideoActivity(todayMidnight.AddDays(-30), todayMidnight);
 
         Assert.Equal(2, rows.Count);
-        Assert.Equal(movieOld, rows[0].ItemId);
+        Assert.Equal(movieYesterdayLate, rows[0].ItemId);
         Assert.Equal("Movie", rows[0].ItemType);
         Assert.Equal(userA, rows[0].UserId);
         Assert.Equal(episodeWeek, rows[1].ItemId);

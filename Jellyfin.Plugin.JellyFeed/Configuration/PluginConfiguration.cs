@@ -15,8 +15,8 @@ public class PluginConfiguration : BasePluginConfiguration
     {
         EnablePluginPage = true;
         SidebarLabel = "JellyFeed";
-        MinimumAgeHours = 24;
-        MinimumPlayDurationSeconds = 180;
+        MinimumAgeDays = 1;
+        MinimumPlayPercent = 10;
         ShowUserAttribution = true;
         IncludeAllVideoLibraries = true;
         IncludedLibraryIds = Array.Empty<string>();
@@ -36,15 +36,16 @@ public class PluginConfiguration : BasePluginConfiguration
     public string SidebarLabel { get; set; }
 
     /// <summary>
-    /// Gets or sets the minimum age in hours that playback records must reach before appearing in the feed.
-    /// Defaults to 24 hours (1 day) for semi-private delayed discovery.
+    /// Gets or sets the number of calendar days to delay activity before appearing in the feed.
+    /// Defaults to 1 (anything watched before today / midnight). Set to 0 to include today.
     /// </summary>
-    public int MinimumAgeHours { get; set; }
+    public int MinimumAgeDays { get; set; }
 
     /// <summary>
-    /// Gets or sets the minimum playback duration in seconds required for a playback event to be included.
+    /// Gets or sets the minimum percentage (0-100) of an item's total runtime that must be watched for it to appear in the feed.
+    /// Defaults to 10%.
     /// </summary>
-    public int MinimumPlayDurationSeconds { get; set; }
+    public int MinimumPlayPercent { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether to show which user watched each item and enable the user filter.

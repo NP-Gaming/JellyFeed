@@ -64,6 +64,11 @@ public sealed record ResolvedVideoItem
     public bool IsFullyWatchedByCurrentUser { get; init; }
 
     /// <summary>
+    /// Gets the total runtime of the watched video item (movie or episode) in seconds, if known.
+    /// </summary>
+    public long? ItemRuntimeSeconds { get; init; }
+
+    /// <summary>
     /// Gets the source episode ID when the resolved record came from a TV episode.
     /// </summary>
     public Guid? EpisodeId { get; init; }
