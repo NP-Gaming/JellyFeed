@@ -9,7 +9,8 @@ namespace Jellyfin.Plugin.JellyFeed.Services;
 
 /// <summary>
 /// Builds non-overlapping calendar-day Past Week and Earlier This Month video activity feeds
-/// with percentage-of-runtime watch duration filtering.
+/// with percentage-of-runtime watch duration filtering, single-card multi-watcher grouping,
+/// and cross-section deduplication so titles appear only in the most recent (top) section.
 /// </summary>
 public sealed class FeedService : IFeedService
 {
@@ -164,48 +165,40 @@ public sealed class FeedService : IFeedService
         var qualifiedWeek = FilterByMinimumWatchPercent(candidateWeek, minPlayPercent);
         var qualifiedMonth = FilterByMinimumWatchPercent(candidateMonth, minPlayPercent);
 
-        var availableUsersMap = new Dictionary<Guid, FeedUserDto>();
         var availableTypesSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         foreach (var play in qualifiedWeek.Concat(qualifiedMonth))
         {
-            if (showAttribution)
-            {
-                availableUsersMap[play.Watcher.Id] = play.Watcher;
-            }
-
             availableTypesSet.Add(play.Item.MediaType);
         }
 
-        var effectiveUserFilter = showAttribution ? options.FilterUserId : null;
         var normalizedTypeFilter = NormalizeMediaTypeFilter(options.MediaType);
 
         var weekItems = BuildSectionItems(
             qualifiedWeek,
             showAttribution,
-            effectiveUserFilter,
             normalizedTypeFilter,
             options.HideWatched,
+            excludedCanonicalIds: null,
             maxItemsPerSection);
+
+        // Cross-section deduplication: any Movie or Series already shown in Past Week
+        // (e.g., a TV show watched across the past 4 weeks) is omitted from Earlier This Month.
+        var weekCanonicalIds = new HashSet<Guid>(weekItems.Select(i => i.ItemId));
 
         var monthItems = BuildSectionItems(
             qualifiedMonth,
             showAttribution,
-            effectiveUserFilter,
             normalizedTypeFilter,
             options.HideWatched,
+            excludedCanonicalIds: weekCanonicalIds,
             maxItemsPerSection);
 
         var orderedTypes = OrderMediaTypes(availableTypesSet);
-        var availableUsers = showAttribution
-            ? availableUsersMap.Values.OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).ToList()
-            : new List<FeedUserDto>();
 
         return new FeedResponse
         {
             WeekSection = new FeedSectionDto("week", "Past Week", weekSubtitle, weekItems),
             MonthSection = new FeedSectionDto("month", "Earlier This Month", MonthSubtitle, monthItems),
-            AvailableUsers = availableUsers,
             AvailableMediaTypes = orderedTypes,
             ShowUserAttribution = showAttribution,
             MinimumAgeDays = minAgeDays,
@@ -253,17 +246,12 @@ public sealed class FeedService : IFeedService
     private static List<FeedItemDto> BuildSectionItems(
         List<EnrichedPlay> plays,
         bool showAttribution,
-        Guid? filterUserId,
         string? filterMediaType,
         bool hideWatched,
+        HashSet<Guid>? excludedCanonicalIds,
         int maxItems)
     {
         IEnumerable<EnrichedPlay> filtered = plays;
-
-        if (filterUserId.HasValue)
-        {
-            filtered = filtered.Where(p => p.Watcher.Id == filterUserId.Value);
-        }
 
         if (!string.IsNullOrEmpty(filterMediaType))
         {
@@ -275,13 +263,16 @@ public sealed class FeedService : IFeedService
             filtered = filtered.Where(p => !p.Item.IsFullyWatchedByCurrentUser);
         }
 
-        var grouped = showAttribution
-            ? filtered.GroupBy(p => (p.Item.CanonicalItemId, WatcherId: p.Watcher.Id))
-            : filtered.GroupBy(p => (p.Item.CanonicalItemId, WatcherId: Guid.Empty));
+        if (excludedCanonicalIds is { Count: > 0 })
+        {
+            filtered = filtered.Where(p => !excludedCanonicalIds.Contains(p.Item.CanonicalItemId));
+        }
 
+        // Group by CanonicalItemId so a Movie or TV Series appears once per section,
+        // combining multiple users who watched the same title onto one card.
         var items = new List<FeedItemDto>();
 
-        foreach (var group in grouped)
+        foreach (var group in filtered.GroupBy(p => p.Item.CanonicalItemId))
         {
             var orderedPlays = group.OrderByDescending(p => p.Record.DateCreated).ToList();
             var latest = orderedPlays[0];
@@ -290,19 +281,12 @@ public sealed class FeedService : IFeedService
                 ? latest.Record.DateCreated
                 : DateTime.SpecifyKind(latest.Record.DateCreated, DateTimeKind.Local).ToUniversalTime();
 
-            var episodeCount = 0;
-            string? episodeSummary = null;
-            if (string.Equals(latest.Item.MediaType, "Series", StringComparison.OrdinalIgnoreCase))
-            {
-                var distinctEpisodes = orderedPlays
-                    .Where(p => p.Item.EpisodeId.HasValue)
-                    .GroupBy(p => p.Item.EpisodeId!.Value)
-                    .Select(g => g.First().Item)
-                    .ToList();
-
-                episodeCount = Math.Max(1, distinctEpisodes.Count);
-                episodeSummary = FormatEpisodeSummary(distinctEpisodes);
-            }
+            IReadOnlyList<FeedUserDto> watchers = showAttribution
+                ? orderedPlays
+                    .GroupBy(p => p.Watcher.Id)
+                    .Select(g => g.First().Watcher)
+                    .ToList()
+                : Array.Empty<FeedUserDto>();
 
             items.Add(new FeedItemDto
             {
@@ -316,10 +300,8 @@ public sealed class FeedService : IFeedService
                 Genres = latest.Item.Genres,
                 ActivityDateUtc = latestUtc,
                 TotalPlayDurationSeconds = totalDuration,
-                EpisodeCount = episodeCount,
-                EpisodeSummary = episodeSummary,
                 PlayCount = orderedPlays.Count,
-                Watcher = showAttribution ? latest.Watcher : null,
+                Watchers = watchers,
                 WatchedByCurrentUser = latest.Item.IsFullyWatchedByCurrentUser
             });
         }
@@ -329,50 +311,6 @@ public sealed class FeedService : IFeedService
             .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
             .Take(maxItems)
             .ToList();
-    }
-
-    private static string? FormatEpisodeSummary(List<ResolvedVideoItem> episodes)
-    {
-        var numbered = episodes
-            .Where(e => e.SeasonNumber.HasValue && e.EpisodeNumber.HasValue)
-            .OrderBy(e => e.SeasonNumber!.Value)
-            .ThenBy(e => e.EpisodeNumber!.Value)
-            .ToList();
-
-        if (numbered.Count == 0)
-        {
-            return episodes.Count == 1
-                ? "1 episode"
-                : string.Format(CultureInfo.InvariantCulture, "{0} episodes", episodes.Count);
-        }
-
-        if (numbered.Count == 1)
-        {
-            var ep = numbered[0];
-            return string.Format(CultureInfo.InvariantCulture, "S{0} E{1}", ep.SeasonNumber!.Value, ep.EpisodeNumber!.Value);
-        }
-
-        var first = numbered[0];
-        var last = numbered[^1];
-        if (first.SeasonNumber == last.SeasonNumber)
-        {
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "S{0} E{1}–E{2} ({3} eps)",
-                first.SeasonNumber!.Value,
-                first.EpisodeNumber!.Value,
-                last.EpisodeNumber!.Value,
-                episodes.Count);
-        }
-
-        return string.Format(
-            CultureInfo.InvariantCulture,
-            "S{0} E{1}–S{2} E{3} ({4} eps)",
-            first.SeasonNumber!.Value,
-            first.EpisodeNumber!.Value,
-            last.SeasonNumber!.Value,
-            last.EpisodeNumber!.Value,
-            episodes.Count);
     }
 
     private static string FormatWeekSubtitle(int minAgeDays)

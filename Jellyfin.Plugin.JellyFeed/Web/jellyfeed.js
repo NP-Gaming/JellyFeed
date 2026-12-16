@@ -122,19 +122,30 @@
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
+    function formatWatcherNames(names) {
+        if (names.length === 0) {
+            return '';
+        }
+        if (names.length === 1) {
+            return names[0];
+        }
+        if (names.length === 2) {
+            return names[0] + ', ' + names[1];
+        }
+        return names[0] + ', ' + names[1] + ' +' + (names.length - 2);
+    }
+
     function createPosterCard(item, showAttribution) {
         var api = getApiClient();
         var itemId = pick(item, 'ItemId', 'itemId');
         var imageItemId = pick(item, 'PrimaryImageItemId', 'primaryImageItemId') || itemId;
         var imageTag = pick(item, 'PrimaryImageTag', 'primaryImageTag');
         var title = pick(item, 'Title', 'title') || 'Untitled';
-        var mediaType = pick(item, 'MediaType', 'mediaType') || 'Video';
         var year = pick(item, 'ProductionYear', 'productionYear');
         var rating = pick(item, 'CommunityRating', 'communityRating');
         var genres = pick(item, 'Genres', 'genres') || [];
         var activityDate = pick(item, 'ActivityDateUtc', 'activityDateUtc');
-        var episodeSummary = pick(item, 'EpisodeSummary', 'episodeSummary');
-        var watcher = pick(item, 'Watcher', 'watcher');
+        var watchers = pick(item, 'Watchers', 'watchers') || [];
         var watched = Boolean(pick(item, 'WatchedByCurrentUser', 'watchedByCurrentUser'));
 
         var card = document.createElement('a');
@@ -168,11 +179,6 @@
             mediaBox.appendChild(fallback);
         }
 
-        var topBadge = document.createElement('div');
-        topBadge.className = 'jf-badge-type';
-        topBadge.textContent = episodeSummary ? episodeSummary : (mediaType === 'Series' ? 'TV Show' : mediaType);
-        mediaBox.appendChild(topBadge);
-
         if (watched) {
             var watchedBadge = document.createElement('div');
             watchedBadge.className = 'jf-badge-watched';
@@ -184,37 +190,31 @@
             mediaBox.appendChild(watchedBadge);
         }
 
-        if (showAttribution && watcher) {
-            var watcherName = pick(watcher, 'Name', 'name') || 'User';
-            var watcherId = pick(watcher, 'Id', 'id');
-            var hasAvatar = Boolean(pick(watcher, 'HasPrimaryImage', 'hasPrimaryImage'));
+        if (showAttribution && watchers.length > 0) {
+            var names = watchers.map(function (w) {
+                return pick(w, 'Name', 'name') || 'User';
+            });
 
             var chip = document.createElement('div');
             chip.className = 'jf-watcher-chip';
+            chip.title = 'Watched by ' + names.join(', ');
 
-            if (api && hasAvatar && watcherId) {
-                var avatar = document.createElement('img');
-                avatar.className = 'jf-watcher-avatar';
-                avatar.alt = watcherName;
-                avatar.loading = 'lazy';
-                avatar.src = api.getUrl('Users/' + watcherId + '/Images/Primary', {
-                    maxHeight: 64,
-                    quality: 90
-                });
-                avatar.addEventListener('error', function () {
-                    avatar.remove();
-                });
-                chip.appendChild(avatar);
-            } else {
+            var avatarStack = document.createElement('div');
+            avatarStack.className = 'jf-watcher-avatars';
+
+            var visibleBadgeCount = Math.min(names.length, 2);
+            for (var i = 0; i < visibleBadgeCount; i++) {
                 var initials = document.createElement('span');
                 initials.className = 'jf-watcher-initials';
-                initials.textContent = getUserInitials(watcherName);
-                chip.appendChild(initials);
+                initials.textContent = getUserInitials(names[i]);
+                avatarStack.appendChild(initials);
             }
+
+            chip.appendChild(avatarStack);
 
             var nameSpan = document.createElement('span');
             nameSpan.className = 'jf-watcher-name';
-            nameSpan.textContent = watcherName;
+            nameSpan.textContent = formatWatcherNames(names);
             chip.appendChild(nameSpan);
 
             mediaBox.appendChild(chip);
@@ -258,6 +258,35 @@
         return card;
     }
 
+    function renderSubsection(parentEl, label, items, showAttribution) {
+        var subEl = document.createElement('div');
+        subEl.className = 'jf-subsection';
+
+        var subHeader = document.createElement('div');
+        subHeader.className = 'jf-subsection-header';
+
+        var h3 = document.createElement('h3');
+        h3.className = 'jf-subsection-title';
+        h3.textContent = label;
+
+        var count = document.createElement('span');
+        count.className = 'jf-subsection-count';
+        count.textContent = String(items.length);
+
+        subHeader.appendChild(h3);
+        subHeader.appendChild(count);
+        subEl.appendChild(subHeader);
+
+        var grid = document.createElement('div');
+        grid.className = 'jf-grid';
+        items.forEach(function (item) {
+            grid.appendChild(createPosterCard(item, showAttribution));
+        });
+        subEl.appendChild(grid);
+
+        parentEl.appendChild(subEl);
+    }
+
     function renderSection(container, section, showAttribution) {
         var title = pick(section, 'Title', 'title') || '';
         var subtitle = pick(section, 'Subtitle', 'subtitle') || '';
@@ -298,12 +327,30 @@
             empty.textContent = 'No matching video activity in this time window.';
             sectionEl.appendChild(empty);
         } else {
-            var grid = document.createElement('div');
-            grid.className = 'jf-grid';
+            var movies = [];
+            var shows = [];
+            var others = [];
+
             items.forEach(function (item) {
-                grid.appendChild(createPosterCard(item, showAttribution));
+                var mediaType = pick(item, 'MediaType', 'mediaType') || 'Video';
+                if (mediaType === 'Movie') {
+                    movies.push(item);
+                } else if (mediaType === 'Series') {
+                    shows.push(item);
+                } else {
+                    others.push(item);
+                }
             });
-            sectionEl.appendChild(grid);
+
+            if (movies.length > 0) {
+                renderSubsection(sectionEl, 'Movies', movies, showAttribution);
+            }
+            if (shows.length > 0) {
+                renderSubsection(sectionEl, 'TV Shows', shows, showAttribution);
+            }
+            if (others.length > 0) {
+                renderSubsection(sectionEl, 'Other Videos', others, showAttribution);
+            }
         }
 
         container.appendChild(sectionEl);
@@ -322,7 +369,6 @@
         var content = root.querySelector('.jf-content');
 
         var pageState = {
-            filterUserId: '',
             filterMediaType: 'all',
             hideWatched: readStoredBool(STORAGE_HIDE_WATCHED_KEY, false),
             requestCounter: 0
@@ -331,46 +377,7 @@
         function renderFilters(feedData) {
             filterBar.innerHTML = '';
 
-            var showAttribution = Boolean(pick(feedData, 'ShowUserAttribution', 'showUserAttribution'));
-            var users = pick(feedData, 'AvailableUsers', 'availableUsers') || [];
             var types = pick(feedData, 'AvailableMediaTypes', 'availableMediaTypes') || [];
-
-            if (showAttribution) {
-                var userGroup = document.createElement('label');
-                userGroup.className = 'jf-filter-group';
-
-                var userLabel = document.createElement('span');
-                userLabel.className = 'jf-filter-label';
-                userLabel.textContent = 'User';
-
-                var userSelect = document.createElement('select');
-                userSelect.className = 'jf-select';
-                userSelect.setAttribute('aria-label', 'Filter by user');
-
-                var allUserOpt = document.createElement('option');
-                allUserOpt.value = '';
-                allUserOpt.textContent = 'All users';
-                userSelect.appendChild(allUserOpt);
-
-                users.forEach(function (u) {
-                    var opt = document.createElement('option');
-                    opt.value = pick(u, 'Id', 'id');
-                    opt.textContent = pick(u, 'Name', 'name');
-                    if (opt.value === pageState.filterUserId) {
-                        opt.selected = true;
-                    }
-                    userSelect.appendChild(opt);
-                });
-
-                userSelect.addEventListener('change', function () {
-                    pageState.filterUserId = userSelect.value;
-                    refreshFeed();
-                });
-
-                userGroup.appendChild(userLabel);
-                userGroup.appendChild(userSelect);
-                filterBar.appendChild(userGroup);
-            }
 
             var typeGroup = document.createElement('div');
             typeGroup.className = 'jf-filter-group jf-type-pills';
@@ -434,9 +441,6 @@
                 mediaType: pageState.filterMediaType || 'all',
                 hideWatched: pageState.hideWatched ? 'true' : 'false'
             };
-            if (pageState.filterUserId) {
-                params.userId = pageState.filterUserId;
-            }
 
             authFetchJson('JellyFeed/Feed', params).then(function (data) {
                 if (reqId !== pageState.requestCounter || !document.body.contains(root)) {

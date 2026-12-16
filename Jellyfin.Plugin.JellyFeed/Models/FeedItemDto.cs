@@ -49,7 +49,7 @@ public sealed record FeedItemDto
     public IReadOnlyList<string> Genres { get; init; } = Array.Empty<string>();
 
     /// <summary>
-    /// Gets the most recent playback timestamp for this grouped card in UTC.
+    /// Gets the most recent playback timestamp for this title in UTC.
     /// </summary>
     public DateTime ActivityDateUtc { get; init; }
 
@@ -59,24 +59,15 @@ public sealed record FeedItemDto
     public int TotalPlayDurationSeconds { get; init; }
 
     /// <summary>
-    /// Gets the number of distinct episodes watched (for TV Series cards).
-    /// </summary>
-    public int EpisodeCount { get; init; }
-
-    /// <summary>
-    /// Gets the formatted episode summary (e.g. "S1 E4" or "S1 E1–E4") for TV Series cards.
-    /// </summary>
-    public string? EpisodeSummary { get; init; }
-
-    /// <summary>
-    /// Gets the number of times this item was played in this window.
+    /// Gets the number of qualifying play events for this title in this window.
     /// </summary>
     public int PlayCount { get; init; }
 
     /// <summary>
-    /// Gets the user who watched this item when user attribution is enabled; null when attribution is disabled.
+    /// Gets the distinct users who watched this title (ordered by most recent watcher first)
+    /// when user attribution is enabled; empty when attribution is disabled.
     /// </summary>
-    public FeedUserDto? Watcher { get; init; }
+    public IReadOnlyList<FeedUserDto> Watchers { get; init; } = Array.Empty<FeedUserDto>();
 
     /// <summary>
     /// Gets a value indicating whether the currently signed-in user has fully watched this item/series.

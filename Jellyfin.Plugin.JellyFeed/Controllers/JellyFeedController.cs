@@ -110,7 +110,6 @@ public sealed class JellyFeedController : ControllerBase
     /// <summary>
     /// Returns the delayed rolling Past Week and Earlier This Month video activity feed for the current user.
     /// </summary>
-    /// <param name="userId">Optional watcher user ID filter (only honored when user attribution is enabled).</param>
     /// <param name="mediaType">Optional media type filter ("all", "Movie", "Series", "MusicVideo", "Video").</param>
     /// <param name="hideWatched">When true, excludes items that the current user has fully watched.</param>
     /// <returns>The filtered JellyFeed response.</returns>
@@ -120,7 +119,6 @@ public sealed class JellyFeedController : ControllerBase
     [ProducesResponseType(typeof(FeedResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public ActionResult<FeedResponse> GetFeed(
-        [FromQuery] Guid? userId = null,
         [FromQuery] string? mediaType = null,
         [FromQuery] bool hideWatched = false)
     {
@@ -131,7 +129,7 @@ public sealed class JellyFeedController : ControllerBase
 
         var response = _feedService.GetFeed(
             currentUserId,
-            new FeedQueryOptions(userId, mediaType, hideWatched));
+            new FeedQueryOptions(mediaType, hideWatched));
 
         return Ok(response);
     }
