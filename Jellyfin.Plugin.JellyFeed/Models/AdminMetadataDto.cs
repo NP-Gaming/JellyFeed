@@ -9,14 +9,14 @@ namespace Jellyfin.Plugin.JellyFeed.Models;
 public sealed record AdminMetadataDto
 {
     /// <summary>
-    /// Gets a value indicating whether the File Transformation plugin was detected and registered.
+    /// Gets a value indicating whether the Plugin Pages plugin was detected and registered.
     /// </summary>
-    public bool FileTransformationDetected { get; init; }
+    public bool PluginPagesDetected { get; init; }
 
     /// <summary>
-    /// Gets a status message describing the File Transformation integration state.
+    /// Gets a status message describing the Plugin Pages integration state.
     /// </summary>
-    public string FileTransformationStatus { get; init; } = string.Empty;
+    public string PluginPagesStatus { get; init; } = string.Empty;
 
     /// <summary>
     /// Gets the Playback Reporting SQLite database status.

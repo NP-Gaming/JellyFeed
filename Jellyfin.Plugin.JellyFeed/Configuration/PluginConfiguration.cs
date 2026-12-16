@@ -13,7 +13,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public PluginConfiguration()
     {
-        EnableSidebarInjection = true;
+        EnablePluginPage = true;
         SidebarLabel = "JellyFeed";
         MinimumAgeHours = 24;
         MinimumPlayDurationSeconds = 180;
@@ -26,12 +26,12 @@ public class PluginConfiguration : BasePluginConfiguration
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether to inject the JellyFeed sidebar link via File Transformation.
+    /// Gets or sets a value indicating whether the JellyFeed page is enabled in Plugin Pages.
     /// </summary>
-    public bool EnableSidebarInjection { get; set; }
+    public bool EnablePluginPage { get; set; }
 
     /// <summary>
-    /// Gets or sets the display label shown in the Jellyfin navigation sidebar.
+    /// Gets or sets the display label shown in the Jellyfin navigation menu via Plugin Pages.
     /// </summary>
     public string SidebarLabel { get; set; }
 

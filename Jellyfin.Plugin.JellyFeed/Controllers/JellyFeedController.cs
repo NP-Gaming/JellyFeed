@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jellyfin.Plugin.JellyFeed.Controllers;
 
 /// <summary>
-/// HTTP API and embedded client asset endpoints for JellyFeed.
+/// HTTP API and Plugin Pages endpoints for JellyFeed.
 /// </summary>
 [ApiController]
 [Route("JellyFeed")]
@@ -47,7 +47,21 @@ public sealed class JellyFeedController : ControllerBase
     }
 
     /// <summary>
-    /// Serves the embedded JellyFeed client JavaScript bundle.
+    /// Serves the JellyFeed HTML fragment loaded by Plugin Pages inside Jellyfin's user interface.
+    /// </summary>
+    /// <returns>The embedded HTML page fragment.</returns>
+    [HttpGet("Page")]
+    [Authorize]
+    [Produces("text/html")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult GetPluginPage()
+    {
+        return ServeEmbeddedResource("jellyfeed.html", "text/html; charset=utf-8", cacheSeconds: 60);
+    }
+
+    /// <summary>
+    /// Serves the embedded JellyFeed client JavaScript module.
     /// </summary>
     /// <returns>The embedded JavaScript file.</returns>
     [HttpGet("Client/jellyfeed.js")]
@@ -57,7 +71,7 @@ public sealed class JellyFeedController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetClientScript()
     {
-        return ServeEmbeddedResource("jellyfeed.js", "application/javascript; charset=utf-8");
+        return ServeEmbeddedResource("jellyfeed.js", "application/javascript; charset=utf-8", cacheSeconds: 300);
     }
 
     /// <summary>
@@ -71,7 +85,7 @@ public sealed class JellyFeedController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetClientStylesheet()
     {
-        return ServeEmbeddedResource("jellyfeed.css", "text/css; charset=utf-8");
+        return ServeEmbeddedResource("jellyfeed.css", "text/css; charset=utf-8", cacheSeconds: 300);
     }
 
     /// <summary>
@@ -88,7 +102,7 @@ public sealed class JellyFeedController : ControllerBase
         var label = string.IsNullOrWhiteSpace(config.SidebarLabel) ? "JellyFeed" : config.SidebarLabel.Trim();
 
         return Ok(new ClientConfigDto(
-            config.EnableSidebarInjection,
+            config.EnablePluginPage,
             label,
             config.ShowUserAttribution));
     }
@@ -143,15 +157,15 @@ public sealed class JellyFeedController : ControllerBase
 
         return Ok(new AdminMetadataDto
         {
-            FileTransformationDetected = FileTransformationStartupTask.IsRegistered,
-            FileTransformationStatus = FileTransformationStartupTask.RegistrationStatus,
+            PluginPagesDetected = PluginPagesIntegration.IsRegistered,
+            PluginPagesStatus = PluginPagesIntegration.RegistrationStatus,
             DatabaseStatus = dbStatus,
             VideoLibraries = libraries,
             Users = users
         });
     }
 
-    private ActionResult ServeEmbeddedResource(string fileName, string contentType)
+    private ActionResult ServeEmbeddedResource(string fileName, string contentType, int cacheSeconds)
     {
         var assembly = Assembly.GetExecutingAssembly();
         var resourceName = EmbeddedResourcePrefix + fileName;
@@ -162,7 +176,7 @@ public sealed class JellyFeedController : ControllerBase
             return NotFound();
         }
 
-        Response.Headers.CacheControl = "public, max-age=300";
+        Response.Headers.CacheControl = $"public, max-age={cacheSeconds}";
         return File(stream, contentType);
     }
 

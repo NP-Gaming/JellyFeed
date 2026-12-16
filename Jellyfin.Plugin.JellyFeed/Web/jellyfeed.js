@@ -1,26 +1,7 @@
 'use strict';
 
 (function () {
-    if (window.__JellyFeedInitialized) {
-        return;
-    }
-    window.__JellyFeedInitialized = true;
-
-    var ROUTE_HASH = '#/jellyfeed';
     var STORAGE_HIDE_WATCHED_KEY = 'jellyfeed.hideWatched';
-    var SIDEBAR_ITEM_ATTR = 'data-jellyfeed-nav';
-
-    var state = {
-        label: 'JellyFeed',
-        enabled: true,
-        configLoaded: false,
-        filterUserId: '',
-        filterMediaType: 'all',
-        hideWatched: readStoredBool(STORAGE_HIDE_WATCHED_KEY, false),
-        lastNonFeedTitle: document.title || 'Jellyfin',
-        loading: false,
-        requestCounter: 0
-    };
 
     function readStoredBool(key, fallback) {
         try {
@@ -82,220 +63,6 @@
             }
             return response.json();
         });
-    }
-
-    function isFeedRoute() {
-        var hash = (window.location.hash || '').split('?')[0].toLowerCase();
-        return hash === ROUTE_HASH || hash === '#!/jellyfeed';
-    }
-
-    function loadClientConfigIfNeeded() {
-        if (state.configLoaded || !isAuthenticated()) {
-            return Promise.resolve();
-        }
-
-        state.configLoaded = true;
-        return authFetchJson('JellyFeed/Client/Config').then(function (cfg) {
-            state.enabled = Boolean(pick(cfg, 'EnableSidebarInjection', 'enableSidebarInjection'));
-            state.label = pick(cfg, 'SidebarLabel', 'sidebarLabel') || 'JellyFeed';
-            syncSidebarLinks();
-            if (isFeedRoute()) {
-                document.title = state.label + ' - Jellyfin';
-                var titleEl = document.getElementById('jellyfeed-page-title');
-                if (titleEl) {
-                    titleEl.textContent = state.label;
-                }
-            }
-        }).catch(function () {
-            state.configLoaded = false;
-        });
-    }
-
-    function closeMobileDrawers() {
-        var muiBackdrop = document.querySelector('.MuiDrawer-modal .MuiBackdrop-root');
-        if (muiBackdrop) {
-            muiBackdrop.click();
-        }
-        var classicBackdrop = document.querySelector('.mainDrawerBackdrop.visible, .mainDrawer-open .mainDrawerBackdrop');
-        if (classicBackdrop) {
-            classicBackdrop.click();
-        }
-    }
-
-    function createFeedSvgIcon() {
-        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('width', '22');
-        svg.setAttribute('height', '22');
-        svg.setAttribute('aria-hidden', 'true');
-        svg.setAttribute('fill', 'currentColor');
-        svg.style.display = 'block';
-
-        var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        // Material "dynamic_feed" inspired icon path
-        path.setAttribute(
-            'd',
-            'M8 8H6v7c0 1.1.9 2 2 2h9v-2H8V8zm12-5h-8c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 8h-8V7h8v4zM4 12H2v7c0 1.1.9 2 2 2h9v-2H4v-7z'
-        );
-        svg.appendChild(path);
-        return svg;
-    }
-
-    function injectIntoModernDrawer() {
-        var favLinks = document.querySelectorAll('a[href="#/home?tab=1"], a[href="/home?tab=1"]');
-        favLinks.forEach(function (favLink) {
-            var listItem = favLink.closest('li');
-            var list = listItem ? listItem.parentElement : null;
-            if (!list) {
-                return;
-            }
-
-            var existing = list.querySelector('li[' + SIDEBAR_ITEM_ATTR + '="modern"]');
-            if (!state.enabled) {
-                if (existing) {
-                    existing.remove();
-                }
-                return;
-            }
-
-            if (existing) {
-                var labelSpan = existing.querySelector('.jellyfeed-nav-label');
-                if (labelSpan && labelSpan.textContent !== state.label) {
-                    labelSpan.textContent = state.label;
-                }
-                var existingAnchor = existing.querySelector('a');
-                if (existingAnchor) {
-                    existingAnchor.classList.toggle('Mui-selected', isFeedRoute());
-                }
-                return;
-            }
-
-            var li = document.createElement('li');
-            li.className = listItem.className || 'MuiListItem-root MuiListItem-gutters';
-            li.setAttribute(SIDEBAR_ITEM_ATTR, 'modern');
-
-            var anchor = document.createElement('a');
-            anchor.className = favLink.className
-                .replace(/\bMui-selected\b/g, '')
-                .trim();
-            if (isFeedRoute()) {
-                anchor.classList.add('Mui-selected');
-            }
-            anchor.setAttribute('href', ROUTE_HASH);
-            anchor.addEventListener('click', function () {
-                closeMobileDrawers();
-            });
-
-            var iconWrapper = document.createElement('div');
-            var refIcon = favLink.querySelector('.MuiListItemIcon-root');
-            iconWrapper.className = refIcon ? refIcon.className : 'MuiListItemIcon-root';
-            iconWrapper.appendChild(createFeedSvgIcon());
-
-            var textWrapper = document.createElement('div');
-            var refText = favLink.querySelector('.MuiListItemText-root');
-            textWrapper.className = refText ? refText.className : 'MuiListItemText-root';
-
-            var primaryText = document.createElement('span');
-            var refPrimary = favLink.querySelector('.MuiListItemText-primary');
-            primaryText.className = (refPrimary ? refPrimary.className : 'MuiTypography-root MuiTypography-body1 MuiListItemText-primary') + ' jellyfeed-nav-label';
-            primaryText.textContent = state.label;
-
-            textWrapper.appendChild(primaryText);
-            anchor.appendChild(iconWrapper);
-            anchor.appendChild(textWrapper);
-            li.appendChild(anchor);
-
-            listItem.insertAdjacentElement('afterend', li);
-        });
-    }
-
-    function injectIntoClassicDrawer() {
-        var containers = document.querySelectorAll('.mainDrawer-scrollContainer');
-        containers.forEach(function (container) {
-            var existing = container.querySelector('a[' + SIDEBAR_ITEM_ATTR + '="classic"]');
-            if (!state.enabled) {
-                if (existing) {
-                    existing.remove();
-                }
-                return;
-            }
-
-            if (existing) {
-                var labelSpan = existing.querySelector('.navMenuOptionText');
-                if (labelSpan && labelSpan.textContent !== state.label) {
-                    labelSpan.textContent = state.label;
-                }
-                existing.classList.toggle('navMenuOption-selected', isFeedRoute());
-                return;
-            }
-
-            var anchorTarget = container.querySelector('.navMenuOption[href*="home"]') || container.querySelector('.navMenuOption');
-            if (!anchorTarget) {
-                return;
-            }
-
-            var link = document.createElement('a');
-            link.setAttribute('is', 'emby-linkbutton');
-            link.setAttribute(SIDEBAR_ITEM_ATTR, 'classic');
-            link.className = 'navMenuOption emby-button' + (isFeedRoute() ? ' navMenuOption-selected' : '');
-            link.setAttribute('href', ROUTE_HASH);
-            link.addEventListener('click', function () {
-                closeMobileDrawers();
-            });
-
-            var icon = document.createElement('span');
-            icon.className = 'material-icons navMenuOptionIcon dynamic_feed';
-            icon.setAttribute('aria-hidden', 'true');
-
-            var text = document.createElement('span');
-            text.className = 'navMenuOptionText';
-            text.textContent = state.label;
-
-            link.appendChild(icon);
-            link.appendChild(text);
-
-            anchorTarget.insertAdjacentElement('afterend', link);
-        });
-    }
-
-    function syncSidebarLinks() {
-        injectIntoModernDrawer();
-        injectIntoClassicDrawer();
-    }
-
-    function updateViewportInsets() {
-        var root = document.getElementById('jellyfeed-root');
-        if (!root) {
-            return;
-        }
-
-        var topOffset = 0;
-        var leftOffset = 0;
-
-        var headers = document.querySelectorAll('header.MuiAppBar-root, .skinHeader');
-        headers.forEach(function (el) {
-            var style = window.getComputedStyle(el);
-            if (style.display !== 'none' && style.visibility !== 'hidden') {
-                var rect = el.getBoundingClientRect();
-                if (rect.height > 0 && rect.top <= 4 && rect.bottom > topOffset) {
-                    topOffset = Math.round(rect.bottom);
-                }
-            }
-        });
-
-        var dockedDrawer = document.querySelector('.MuiDrawer-docked .MuiDrawer-paper');
-        if (dockedDrawer) {
-            var drawerStyle = window.getComputedStyle(dockedDrawer);
-            if (drawerStyle.display !== 'none' && drawerStyle.visibility !== 'hidden') {
-                var drawerRect = dockedDrawer.getBoundingClientRect();
-                if (drawerRect.width > 0 && drawerRect.left <= 4 && drawerRect.right < window.innerWidth * 0.6) {
-                    leftOffset = Math.round(drawerRect.right);
-                }
-            }
-        }
-
-        root.style.top = topOffset + 'px';
-        root.style.left = leftOffset + 'px';
     }
 
     function formatRelativeTime(isoDate) {
@@ -401,13 +168,11 @@
             mediaBox.appendChild(fallback);
         }
 
-        // Top-left media type / episode badge
         var topBadge = document.createElement('div');
         topBadge.className = 'jf-badge-type';
         topBadge.textContent = episodeSummary ? episodeSummary : (mediaType === 'Series' ? 'TV Show' : mediaType);
         mediaBox.appendChild(topBadge);
 
-        // Top-right Jellyfin-style green played indicator for fully watched items
         if (watched) {
             var watchedBadge = document.createElement('div');
             watchedBadge.className = 'jf-badge-watched';
@@ -419,7 +184,6 @@
             mediaBox.appendChild(watchedBadge);
         }
 
-        // Bottom-left user attribution chip when enabled
         if (showAttribution && watcher) {
             var watcherName = pick(watcher, 'Name', 'name') || 'User';
             var watcherId = pick(watcher, 'Id', 'id');
@@ -545,289 +309,201 @@
         container.appendChild(sectionEl);
     }
 
-    function renderFilters(filterBar, feedData) {
-        filterBar.innerHTML = '';
-
-        var showAttribution = Boolean(pick(feedData, 'ShowUserAttribution', 'showUserAttribution'));
-        var users = pick(feedData, 'AvailableUsers', 'availableUsers') || [];
-        var types = pick(feedData, 'AvailableMediaTypes', 'availableMediaTypes') || [];
-
-        // User filter (only when admin enabled user attribution)
-        if (showAttribution) {
-            var userGroup = document.createElement('label');
-            userGroup.className = 'jf-filter-group';
-
-            var userLabel = document.createElement('span');
-            userLabel.className = 'jf-filter-label';
-            userLabel.textContent = 'User';
-
-            var userSelect = document.createElement('select');
-            userSelect.className = 'jf-select';
-            userSelect.setAttribute('aria-label', 'Filter by user');
-
-            var allUserOpt = document.createElement('option');
-            allUserOpt.value = '';
-            allUserOpt.textContent = 'All users';
-            userSelect.appendChild(allUserOpt);
-
-            users.forEach(function (u) {
-                var opt = document.createElement('option');
-                opt.value = pick(u, 'Id', 'id');
-                opt.textContent = pick(u, 'Name', 'name');
-                if (opt.value === state.filterUserId) {
-                    opt.selected = true;
-                }
-                userSelect.appendChild(opt);
-            });
-
-            userSelect.addEventListener('change', function () {
-                state.filterUserId = userSelect.value;
-                refreshFeed();
-            });
-
-            userGroup.appendChild(userLabel);
-            userGroup.appendChild(userSelect);
-            filterBar.appendChild(userGroup);
-        }
-
-        // Type filter
-        var typeGroup = document.createElement('div');
-        typeGroup.className = 'jf-filter-group jf-type-pills';
-        typeGroup.setAttribute('role', 'group');
-        typeGroup.setAttribute('aria-label', 'Filter by video type');
-
-        var pillOptions = [{ value: 'all', label: 'All Videos' }];
-        var knownTypes = types.length > 0 ? types : ['Movie', 'Series'];
-        knownTypes.forEach(function (t) {
-            pillOptions.push({ value: t, label: formatMediaTypeLabel(t) });
-        });
-
-        pillOptions.forEach(function (opt) {
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'jf-pill' + (state.filterMediaType.toLowerCase() === opt.value.toLowerCase() ? ' jf-pill-active' : '');
-            btn.textContent = opt.label;
-            btn.addEventListener('click', function () {
-                state.filterMediaType = opt.value;
-                refreshFeed();
-            });
-            typeGroup.appendChild(btn);
-        });
-        filterBar.appendChild(typeGroup);
-
-        // Hide fully watched toggle
-        var watchedToggle = document.createElement('label');
-        watchedToggle.className = 'jf-toggle-label';
-
-        var checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.className = 'jf-toggle-input';
-        checkbox.checked = state.hideWatched;
-        checkbox.addEventListener('change', function () {
-            state.hideWatched = checkbox.checked;
-            writeStoredBool(STORAGE_HIDE_WATCHED_KEY, state.hideWatched);
-            refreshFeed();
-        });
-
-        var toggleText = document.createElement('span');
-        toggleText.textContent = 'Hide what I watched';
-
-        watchedToggle.appendChild(checkbox);
-        watchedToggle.appendChild(toggleText);
-        filterBar.appendChild(watchedToggle);
-    }
-
-    function ensureFeedContainer() {
-        var existing = document.getElementById('jellyfeed-root');
-        if (existing) {
-            updateViewportInsets();
-            return existing;
-        }
-
-        var root = document.createElement('div');
-        root.id = 'jellyfeed-root';
-
-        var inner = document.createElement('div');
-        inner.className = 'jf-container';
-
-        var header = document.createElement('div');
-        header.className = 'jf-header';
-
-        var headingWrap = document.createElement('div');
-        var titleEl = document.createElement('h1');
-        titleEl.id = 'jellyfeed-page-title';
-        titleEl.className = 'jf-title';
-        titleEl.textContent = state.label;
-
-        var subtitleEl = document.createElement('p');
-        subtitleEl.id = 'jellyfeed-page-subtitle';
-        subtitleEl.className = 'jf-subtitle';
-        subtitleEl.textContent = 'See what others on your server have been watching to get inspired.';
-
-        headingWrap.appendChild(titleEl);
-        headingWrap.appendChild(subtitleEl);
-
-        var refreshBtn = document.createElement('button');
-        refreshBtn.type = 'button';
-        refreshBtn.className = 'jf-refresh-btn';
-        refreshBtn.textContent = 'Refresh';
-        refreshBtn.addEventListener('click', function () {
-            refreshFeed();
-        });
-
-        header.appendChild(headingWrap);
-        header.appendChild(refreshBtn);
-
-        var filterBar = document.createElement('div');
-        filterBar.id = 'jellyfeed-filters';
-        filterBar.className = 'jf-filter-bar';
-
-        var content = document.createElement('div');
-        content.id = 'jellyfeed-content';
-        content.className = 'jf-content';
-
-        inner.appendChild(header);
-        inner.appendChild(filterBar);
-        inner.appendChild(content);
-        root.appendChild(inner);
-
-        document.body.appendChild(root);
-        updateViewportInsets();
-        return root;
-    }
-
-    function unmountFeedContainer() {
-        var existing = document.getElementById('jellyfeed-root');
-        if (existing) {
-            existing.remove();
-        }
-        if (state.lastNonFeedTitle && document.title === state.label + ' - Jellyfin') {
-            document.title = state.lastNonFeedTitle;
-        }
-    }
-
-    function refreshFeed() {
-        if (!isFeedRoute()) {
+    function mount(root) {
+        if (!root || root.getAttribute('data-jf-mounted') === 'true') {
             return;
         }
+        root.setAttribute('data-jf-mounted', 'true');
 
-        ensureFeedContainer();
-        var content = document.getElementById('jellyfeed-content');
-        var filterBar = document.getElementById('jellyfeed-filters');
-        var subtitleEl = document.getElementById('jellyfeed-page-subtitle');
+        var titleEl = root.querySelector('.jf-title');
+        var subtitleEl = root.querySelector('.jf-subtitle');
+        var refreshBtn = root.querySelector('.jf-refresh-btn');
+        var filterBar = root.querySelector('.jf-filter-bar');
+        var content = root.querySelector('.jf-content');
 
-        if (!isAuthenticated()) {
-            content.innerHTML = '<div class="jf-notice">Please sign in to Jellyfin to view JellyFeed.</div>';
-            return;
-        }
-
-        var reqId = ++state.requestCounter;
-        content.innerHTML = '<div class="jf-loading">Loading activity feed...</div>';
-
-        var params = {
-            mediaType: state.filterMediaType || 'all',
-            hideWatched: state.hideWatched ? 'true' : 'false'
+        var pageState = {
+            filterUserId: '',
+            filterMediaType: 'all',
+            hideWatched: readStoredBool(STORAGE_HIDE_WATCHED_KEY, false),
+            requestCounter: 0
         };
-        if (state.filterUserId) {
-            params.userId = state.filterUserId;
-        }
 
-        authFetchJson('JellyFeed/Feed', params).then(function (data) {
-            if (reqId !== state.requestCounter || !isFeedRoute()) {
-                return;
+        function renderFilters(feedData) {
+            filterBar.innerHTML = '';
+
+            var showAttribution = Boolean(pick(feedData, 'ShowUserAttribution', 'showUserAttribution'));
+            var users = pick(feedData, 'AvailableUsers', 'availableUsers') || [];
+            var types = pick(feedData, 'AvailableMediaTypes', 'availableMediaTypes') || [];
+
+            if (showAttribution) {
+                var userGroup = document.createElement('label');
+                userGroup.className = 'jf-filter-group';
+
+                var userLabel = document.createElement('span');
+                userLabel.className = 'jf-filter-label';
+                userLabel.textContent = 'User';
+
+                var userSelect = document.createElement('select');
+                userSelect.className = 'jf-select';
+                userSelect.setAttribute('aria-label', 'Filter by user');
+
+                var allUserOpt = document.createElement('option');
+                allUserOpt.value = '';
+                allUserOpt.textContent = 'All users';
+                userSelect.appendChild(allUserOpt);
+
+                users.forEach(function (u) {
+                    var opt = document.createElement('option');
+                    opt.value = pick(u, 'Id', 'id');
+                    opt.textContent = pick(u, 'Name', 'name');
+                    if (opt.value === pageState.filterUserId) {
+                        opt.selected = true;
+                    }
+                    userSelect.appendChild(opt);
+                });
+
+                userSelect.addEventListener('change', function () {
+                    pageState.filterUserId = userSelect.value;
+                    refreshFeed();
+                });
+
+                userGroup.appendChild(userLabel);
+                userGroup.appendChild(userSelect);
+                filterBar.appendChild(userGroup);
             }
 
-            var minAge = pick(data, 'MinimumAgeHours', 'minimumAgeHours');
-            if (subtitleEl && typeof minAge === 'number') {
-                var delayText = minAge >= 24 && minAge % 24 === 0
-                    ? ((minAge / 24) === 1 ? '1-day' : (minAge / 24) + '-day')
-                    : (minAge + '-hour');
-                subtitleEl.textContent = minAge > 0
-                    ? ('Video activity from your server (' + delayText + ' privacy delay). Green border marks titles you have fully watched.')
-                    : 'Video activity from your server. Green border marks titles you have fully watched.';
-            }
+            var typeGroup = document.createElement('div');
+            typeGroup.className = 'jf-filter-group jf-type-pills';
+            typeGroup.setAttribute('role', 'group');
+            typeGroup.setAttribute('aria-label', 'Filter by video type');
 
-            renderFilters(filterBar, data);
-            content.innerHTML = '';
+            var pillOptions = [{ value: 'all', label: 'All Videos' }];
+            var knownTypes = types.length > 0 ? types : ['Movie', 'Series'];
+            knownTypes.forEach(function (t) {
+                pillOptions.push({ value: t, label: formatMediaTypeLabel(t) });
+            });
 
-            var dbAvailable = Boolean(pick(data, 'DatabaseAvailable', 'databaseAvailable'));
-            var statusMessage = pick(data, 'StatusMessage', 'statusMessage');
-            if (!dbAvailable) {
-                var notice = document.createElement('div');
-                notice.className = 'jf-notice jf-notice-warning';
-                notice.textContent = statusMessage || 'Playback Reporting database is not available yet.';
-                content.appendChild(notice);
-                return;
-            }
+            pillOptions.forEach(function (opt) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'jf-pill' + (pageState.filterMediaType.toLowerCase() === opt.value.toLowerCase() ? ' jf-pill-active' : '');
+                btn.textContent = opt.label;
+                btn.addEventListener('click', function () {
+                    pageState.filterMediaType = opt.value;
+                    refreshFeed();
+                });
+                typeGroup.appendChild(btn);
+            });
+            filterBar.appendChild(typeGroup);
 
-            var showAttribution = Boolean(pick(data, 'ShowUserAttribution', 'showUserAttribution'));
-            var weekSection = pick(data, 'WeekSection', 'weekSection');
-            var monthSection = pick(data, 'MonthSection', 'monthSection');
+            var watchedToggle = document.createElement('label');
+            watchedToggle.className = 'jf-toggle-label';
 
-            renderSection(content, weekSection, showAttribution);
-            renderSection(content, monthSection, showAttribution);
-        }).catch(function (err) {
-            if (reqId !== state.requestCounter || !isFeedRoute()) {
-                return;
-            }
-            content.innerHTML = '';
-            var errorBox = document.createElement('div');
-            errorBox.className = 'jf-notice jf-notice-warning';
-            errorBox.textContent = 'Could not load JellyFeed: ' + (err && err.message ? err.message : 'Unknown error');
-            content.appendChild(errorBox);
-        });
-    }
-
-    function handleRouteChange() {
-        syncSidebarLinks();
-
-        if (isFeedRoute()) {
-            if (document.title && document.title !== state.label + ' - Jellyfin') {
-                state.lastNonFeedTitle = document.title;
-            }
-            document.title = state.label + ' - Jellyfin';
-            loadClientConfigIfNeeded().then(function () {
+            var checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'jf-toggle-input';
+            checkbox.checked = pageState.hideWatched;
+            checkbox.addEventListener('change', function () {
+                pageState.hideWatched = checkbox.checked;
+                writeStoredBool(STORAGE_HIDE_WATCHED_KEY, pageState.hideWatched);
                 refreshFeed();
             });
-        } else {
-            unmountFeedContainer();
-        }
-    }
 
-    var mutationScheduled = false;
-    function scheduleDomSync() {
-        if (mutationScheduled) {
-            return;
+            var toggleText = document.createElement('span');
+            toggleText.textContent = 'Hide what I watched';
+
+            watchedToggle.appendChild(checkbox);
+            watchedToggle.appendChild(toggleText);
+            filterBar.appendChild(watchedToggle);
         }
-        mutationScheduled = true;
-        window.requestAnimationFrame(function () {
-            mutationScheduled = false;
-            loadClientConfigIfNeeded();
-            syncSidebarLinks();
-            if (isFeedRoute()) {
-                updateViewportInsets();
+
+        function refreshFeed() {
+            if (!document.body.contains(root)) {
+                return;
             }
-        });
+
+            if (!isAuthenticated()) {
+                content.innerHTML = '<div class="jf-notice">Please sign in to Jellyfin to view JellyFeed.</div>';
+                return;
+            }
+
+            var reqId = ++pageState.requestCounter;
+            content.innerHTML = '<div class="jf-loading">Loading activity feed...</div>';
+
+            var params = {
+                mediaType: pageState.filterMediaType || 'all',
+                hideWatched: pageState.hideWatched ? 'true' : 'false'
+            };
+            if (pageState.filterUserId) {
+                params.userId = pageState.filterUserId;
+            }
+
+            authFetchJson('JellyFeed/Feed', params).then(function (data) {
+                if (reqId !== pageState.requestCounter || !document.body.contains(root)) {
+                    return;
+                }
+
+                var minAge = pick(data, 'MinimumAgeHours', 'minimumAgeHours');
+                if (subtitleEl && typeof minAge === 'number') {
+                    var delayText = minAge >= 24 && minAge % 24 === 0
+                        ? ((minAge / 24) === 1 ? '1-day' : (minAge / 24) + '-day')
+                        : (minAge + '-hour');
+                    subtitleEl.textContent = minAge > 0
+                        ? ('Video activity from your server (' + delayText + ' privacy delay). Green border marks titles you have fully watched.')
+                        : 'Video activity from your server. Green border marks titles you have fully watched.';
+                }
+
+                renderFilters(data);
+                content.innerHTML = '';
+
+                var dbAvailable = Boolean(pick(data, 'DatabaseAvailable', 'databaseAvailable'));
+                var statusMessage = pick(data, 'StatusMessage', 'statusMessage');
+                if (!dbAvailable) {
+                    var notice = document.createElement('div');
+                    notice.className = 'jf-notice jf-notice-warning';
+                    notice.textContent = statusMessage || 'Playback Reporting database is not available yet.';
+                    content.appendChild(notice);
+                    return;
+                }
+
+                var showAttribution = Boolean(pick(data, 'ShowUserAttribution', 'showUserAttribution'));
+                var weekSection = pick(data, 'WeekSection', 'weekSection');
+                var monthSection = pick(data, 'MonthSection', 'monthSection');
+
+                renderSection(content, weekSection, showAttribution);
+                renderSection(content, monthSection, showAttribution);
+            }).catch(function (err) {
+                if (reqId !== pageState.requestCounter || !document.body.contains(root)) {
+                    return;
+                }
+                content.innerHTML = '';
+                var errorBox = document.createElement('div');
+                errorBox.className = 'jf-notice jf-notice-warning';
+                errorBox.textContent = 'Could not load JellyFeed: ' + (err && err.message ? err.message : 'Unknown error');
+                content.appendChild(errorBox);
+            });
+        }
+
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', refreshFeed);
+        }
+
+        if (isAuthenticated()) {
+            authFetchJson('JellyFeed/Client/Config').then(function (cfg) {
+                var label = pick(cfg, 'SidebarLabel', 'sidebarLabel') || 'JellyFeed';
+                if (titleEl) {
+                    titleEl.textContent = label;
+                }
+                document.title = label + ' - Jellyfin';
+            }).catch(function () {
+                // Keep default title on error.
+            });
+        }
+
+        refreshFeed();
     }
 
-    function init() {
-        var observer = new MutationObserver(scheduleDomSync);
-        observer.observe(document.body || document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-
-        window.addEventListener('hashchange', handleRouteChange);
-        window.addEventListener('popstate', handleRouteChange);
-        window.addEventListener('resize', updateViewportInsets);
-
-        loadClientConfigIfNeeded();
-        handleRouteChange();
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
+    window.JellyFeedPage = {
+        mount: mount
+    };
 })();
