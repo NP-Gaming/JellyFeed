@@ -1,0 +1,3 @@
+{
+  "install": "dotnet restore Jellyfin.Plugin.JellyFeed.slnx && dotnet build Jellyfin.Plugin.JellyFeed.slnx --no-restore"
+}

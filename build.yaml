@@ -1,16 +1,17 @@
 ---
-name: "Template"
-guid: "eb5d7894-8eef-4b36-aa6f-5d124e828ce1"
-version: "1.0.0.0"
-targetAbi: "10.11.0.0"
-framework: "net9.0"
-overview: "Short description about your plugin"
+name: "JellyFeed"
+guid: "6467207c-ec5a-4382-9ac7-6d3cc1843ed4"
+version: "0.1.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+overview: "Social activity feed for Jellyfin to see what other users have been watching."
 description: >
-  This is a longer description that can span more than one
-  line and include details about your plugin.
+  Adds a JellyFeed sidebar entry and activity feed page to Jellyfin 12 using
+  File Transformation and Playback Reporting history so users can discover
+  what others on the server have been watching.
 category: "General"
-owner: "jellyfin"
+owner: "NP-Gaming"
 artifacts:
-- "Jellyfin.Plugin.Template.dll"
+- "Jellyfin.Plugin.JellyFeed.dll"
 changelog: >
-  changelog
+  Initial JellyFeed project setup for Jellyfin 12 (.NET 10).
