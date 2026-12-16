@@ -31,6 +31,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Name => "JellyFeed";
 
     /// <inheritdoc />
+    public override string Description => "Social video activity feed for Jellyfin 12 via Plugin Pages and Playback Reporting.";
+
+    /// <inheritdoc />
     public override Guid Id => Guid.Parse("6467207c-ec5a-4382-9ac7-6d3cc1843ed4");
 
     /// <summary>

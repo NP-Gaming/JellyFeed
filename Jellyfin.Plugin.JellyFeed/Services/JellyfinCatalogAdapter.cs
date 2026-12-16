@@ -108,6 +108,7 @@ public sealed class JellyfinCatalogAdapter : IJellyfinCatalogAdapter
                 LibraryIds = libraryIds,
                 IsVisibleToCurrentUser = isVisible,
                 IsFullyWatchedByCurrentUser = isFullyWatched,
+                ItemRuntimeSeconds = TicksToSeconds(episode.RunTimeTicks ?? series.RunTimeTicks),
                 EpisodeId = episode.Id,
                 SeasonNumber = episode.ParentIndexNumber,
                 EpisodeNumber = episode.IndexNumber
@@ -137,7 +138,8 @@ public sealed class JellyfinCatalogAdapter : IJellyfinCatalogAdapter
             Genres = TakeGenres(item.Genres),
             LibraryIds = GetLibraryIds(item),
             IsVisibleToCurrentUser = visible,
-            IsFullyWatchedByCurrentUser = fullyWatched
+            IsFullyWatchedByCurrentUser = fullyWatched,
+            ItemRuntimeSeconds = TicksToSeconds(item.RunTimeTicks)
         };
     }
 
@@ -168,6 +170,16 @@ public sealed class JellyfinCatalogAdapter : IJellyfinCatalogAdapter
         return options
             .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static long? TicksToSeconds(long? ticks)
+    {
+        if (ticks is null or <= 0)
+        {
+            return null;
+        }
+
+        return Math.Max(1L, ticks.Value / TimeSpan.TicksPerSecond);
     }
 
     private static string? GetPrimaryImageTag(BaseItem item)

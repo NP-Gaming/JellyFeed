@@ -28,10 +28,10 @@
                         <h3 class="sectionTitle">Privacy &amp; Timing</h3>
 
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="MinimumAgeHours">Minimum activity age (hours)</label>
-                            <input id="MinimumAgeHours" name="MinimumAgeHours" type="number" is="emby-input" min="0" max="696" />
+                            <label class="inputLabel inputLabelUnfocused" for="MinimumAgeDays">Privacy delay (calendar days)</label>
+                            <input id="MinimumAgeDays" name="MinimumAgeDays" type="number" is="emby-input" min="0" max="29" />
                             <div class="fieldDescription">
-                                Semi-private delay: only playback records at least this many hours old are shown (default: 24 hours = 1 day).
+                                Semi-private calendar-day delay: 1 = only activity watched before today (midnight), 0 = include today, 2+ = older calendar days.
                             </div>
                         </div>
 
@@ -47,10 +47,10 @@
                         </div>
 
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="MinimumPlayDurationSeconds">Minimum play duration (seconds)</label>
-                            <input id="MinimumPlayDurationSeconds" name="MinimumPlayDurationSeconds" type="number" is="emby-input" min="0" max="86400" />
+                            <label class="inputLabel inputLabelUnfocused" for="MinimumPlayPercent">Minimum watch duration (% of item runtime)</label>
+                            <input id="MinimumPlayPercent" name="MinimumPlayPercent" type="number" is="emby-input" min="0" max="100" />
                             <div class="fieldDescription">
-                                Ignore short or accidental plays under this duration (default: 180 seconds = 3 minutes).
+                                Ignore short or accidental plays under this percentage of the movie or episode's total runtime (default: 10%).
                             </div>
                         </div>
                     </div>
@@ -235,10 +235,10 @@
                             var config = results[0] || {};
                             var meta = results[1] || {};
 
-                            document.querySelector('#MinimumAgeHours').value =
-                                config.MinimumAgeHours !== undefined ? config.MinimumAgeHours : 24;
-                            document.querySelector('#MinimumPlayDurationSeconds').value =
-                                config.MinimumPlayDurationSeconds !== undefined ? config.MinimumPlayDurationSeconds : 180;
+                            document.querySelector('#MinimumAgeDays').value =
+                                config.MinimumAgeDays !== undefined ? config.MinimumAgeDays : 1;
+                            document.querySelector('#MinimumPlayPercent').value =
+                                config.MinimumPlayPercent !== undefined ? config.MinimumPlayPercent : 10;
                             document.querySelector('#ShowUserAttribution').checked =
                                 config.ShowUserAttribution !== undefined ? config.ShowUserAttribution : true;
                             document.querySelector('#IncludeAllVideoLibraries').checked =
@@ -307,12 +307,12 @@
                         Dashboard.showLoadingMsg();
 
                         ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId).then(function (config) {
-                            var age = parseInt(document.querySelector('#MinimumAgeHours').value, 10);
-                            var minDur = parseInt(document.querySelector('#MinimumPlayDurationSeconds').value, 10);
+                            var ageDays = parseInt(document.querySelector('#MinimumAgeDays').value, 10);
+                            var minPct = parseInt(document.querySelector('#MinimumPlayPercent').value, 10);
                             var maxItems = parseInt(document.querySelector('#MaxItemsPerSection').value, 10);
 
-                            config.MinimumAgeHours = isNaN(age) ? 24 : Math.max(0, Math.min(696, age));
-                            config.MinimumPlayDurationSeconds = isNaN(minDur) ? 180 : Math.max(0, minDur);
+                            config.MinimumAgeDays = isNaN(ageDays) ? 1 : Math.max(0, Math.min(29, ageDays));
+                            config.MinimumPlayPercent = isNaN(minPct) ? 10 : Math.max(0, Math.min(100, minPct));
                             config.ShowUserAttribution = document.querySelector('#ShowUserAttribution').checked;
                             config.IncludeAllVideoLibraries = document.querySelector('#IncludeAllVideoLibraries').checked;
                             config.IncludeAllUsers = document.querySelector('#IncludeAllUsers').checked;

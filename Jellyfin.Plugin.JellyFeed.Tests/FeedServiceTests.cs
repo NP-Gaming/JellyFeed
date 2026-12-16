@@ -12,7 +12,7 @@ public sealed class FeedServiceTests
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 16, 18, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void GetFeed_SeparatesNonOverlappingWeekAndMonthAndGroupsEpisodes()
+    public void GetFeed_SeparatesCalendarDayWeekAndMonthAndGroupsEpisodes()
     {
         var currentUserId = Guid.NewGuid();
         var alice = new FeedUserDto(Guid.NewGuid(), "Alice", true);
@@ -21,39 +21,41 @@ public sealed class FeedServiceTests
         var moviesLib = Guid.NewGuid();
         var showsLib = Guid.NewGuid();
 
-        var movieWeekId = Guid.NewGuid();
+        var movieYesterdayLateId = Guid.NewGuid();
+        var movieTodayId = Guid.NewGuid();
         var movieMonthId = Guid.NewGuid();
         var seriesId = Guid.NewGuid();
         var ep1Id = Guid.NewGuid();
         var ep2Id = Guid.NewGuid();
         var ep3Id = Guid.NewGuid();
-        var tooRecentId = Guid.NewGuid();
         var tooOldId = Guid.NewGuid();
 
-        var nowLocal = FixedNow.LocalDateTime;
+        var todayMidnight = FixedNow.LocalDateTime.Date;
 
         var records = new List<PlaybackActivityRecord>
         {
-            new(nowLocal.AddHours(-6), alice.Id, tooRecentId, "Movie", "Too Recent", 3600),
-            new(nowLocal.AddDays(-2), alice.Id, movieWeekId, "Movie", "Arrival", 6000),
-            new(nowLocal.AddDays(-3), bob.Id, ep3Id, "Episode", "Severance S1E3", 2800),
-            new(nowLocal.AddDays(-4), bob.Id, ep1Id, "Episode", "Severance S1E1", 2900),
-            new(nowLocal.AddDays(-4), bob.Id, ep2Id, "Episode", "Severance S1E2", 2700),
-            new(nowLocal.AddDays(-12), alice.Id, movieMonthId, "Movie", "Blade Runner 2049", 9000),
-            new(nowLocal.AddDays(-35), bob.Id, tooOldId, "Movie", "Way Too Old", 5000)
+            // Today at 00:05 -> excluded by default MinimumAgeDays = 1 (before today)
+            new(todayMidnight.AddMinutes(5), alice.Id, movieTodayId, "Movie", "Watched Today", 3600),
+            // Yesterday at 23:30 (only ~18.5h ago, but BEFORE today's midnight -> INCLUDED!)
+            new(todayMidnight.AddMinutes(-30), alice.Id, movieYesterdayLateId, "Movie", "Arrival", 6000),
+            new(todayMidnight.AddDays(-3).AddHours(20), bob.Id, ep3Id, "Episode", "Severance S1E3", 2800),
+            new(todayMidnight.AddDays(-4).AddHours(20), bob.Id, ep1Id, "Episode", "Severance S1E1", 2900),
+            new(todayMidnight.AddDays(-4).AddHours(21), bob.Id, ep2Id, "Episode", "Severance S1E2", 2700),
+            new(todayMidnight.AddDays(-12).AddHours(19), alice.Id, movieMonthId, "Movie", "Blade Runner 2049", 9000),
+            new(todayMidnight.AddDays(-35), bob.Id, tooOldId, "Movie", "Way Too Old", 5000)
         };
 
         var catalog = new FakeCatalog(
             [alice, bob],
             new Dictionary<Guid, ResolvedVideoItem>
             {
-                [tooRecentId] = MovieItem(tooRecentId, "Too Recent", moviesLib, visible: true, watched: false),
-                [movieWeekId] = MovieItem(movieWeekId, "Arrival", moviesLib, visible: true, watched: true),
-                [movieMonthId] = MovieItem(movieMonthId, "Blade Runner 2049", moviesLib, visible: true, watched: false),
-                [tooOldId] = MovieItem(tooOldId, "Way Too Old", moviesLib, visible: true, watched: false),
-                [ep1Id] = EpisodeItem(seriesId, ep1Id, "Severance", showsLib, 1, 1, visible: true, seriesFullyWatched: false),
-                [ep2Id] = EpisodeItem(seriesId, ep2Id, "Severance", showsLib, 1, 2, visible: true, seriesFullyWatched: false),
-                [ep3Id] = EpisodeItem(seriesId, ep3Id, "Severance", showsLib, 1, 3, visible: true, seriesFullyWatched: false)
+                [movieTodayId] = MovieItem(movieTodayId, "Watched Today", moviesLib, visible: true, watched: false, runtimeSeconds: 7200),
+                [movieYesterdayLateId] = MovieItem(movieYesterdayLateId, "Arrival", moviesLib, visible: true, watched: true, runtimeSeconds: 7200),
+                [movieMonthId] = MovieItem(movieMonthId, "Blade Runner 2049", moviesLib, visible: true, watched: false, runtimeSeconds: 9800),
+                [tooOldId] = MovieItem(tooOldId, "Way Too Old", moviesLib, visible: true, watched: false, runtimeSeconds: 6000),
+                [ep1Id] = EpisodeItem(seriesId, ep1Id, "Severance", showsLib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [ep2Id] = EpisodeItem(seriesId, ep2Id, "Severance", showsLib, 1, 2, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000),
+                [ep3Id] = EpisodeItem(seriesId, ep3Id, "Severance", showsLib, 1, 3, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration());
@@ -61,10 +63,12 @@ public sealed class FeedServiceTests
 
         Assert.True(response.DatabaseAvailable);
         Assert.True(response.ShowUserAttribution);
-        Assert.Equal("1–7 days ago", response.WeekSection.Subtitle);
+        Assert.Equal(1, response.MinimumAgeDays);
+        Assert.Equal(10, response.MinimumPlayPercent);
+        Assert.Equal("Yesterday – 7 days ago", response.WeekSection.Subtitle);
         Assert.Equal("8–30 days ago", response.MonthSection.Subtitle);
 
-        // Week section: Arrival (2d ago) + grouped Severance (3d ago, 3 episodes)
+        // Week section: Arrival (yesterday 23:30) + grouped Severance (3 episodes)
         Assert.Equal(2, response.WeekSection.Items.Count);
         Assert.Equal("Arrival", response.WeekSection.Items[0].Title);
         Assert.True(response.WeekSection.Items[0].WatchedByCurrentUser);
@@ -84,6 +88,45 @@ public sealed class FeedServiceTests
     }
 
     [Fact]
+    public void GetFeed_FiltersByPercentageOfItemRuntime()
+    {
+        var currentUserId = Guid.NewGuid();
+        var alice = new FeedUserDto(Guid.NewGuid(), "Alice", false);
+        var lib = Guid.NewGuid();
+
+        var longMovieShortPlay = Guid.NewGuid(); // 120 min (7200s), watched 600s (8.3% < 10%) -> EXCLUDED
+        var longMoviePausedResume = Guid.NewGuid(); // 120 min (7200s), watched 400s + 400s = 800s (11.1% >= 10%) -> INCLUDED
+        var shortEpisode = Guid.NewGuid(); // 20 min (1200s), watched 150s (12.5% >= 10%) -> INCLUDED
+        var seriesId = Guid.NewGuid();
+
+        var todayMidnight = FixedNow.LocalDateTime.Date;
+        var records = new List<PlaybackActivityRecord>
+        {
+            new(todayMidnight.AddDays(-2), alice.Id, longMovieShortPlay, "Movie", "Epic Movie", 600),
+            new(todayMidnight.AddDays(-2).AddHours(1), alice.Id, longMoviePausedResume, "Movie", "Resumed Movie", 400),
+            new(todayMidnight.AddDays(-2).AddHours(2), alice.Id, longMoviePausedResume, "Movie", "Resumed Movie", 400),
+            new(todayMidnight.AddDays(-3), alice.Id, shortEpisode, "Episode", "Anime S1E1", 150)
+        };
+
+        var catalog = new FakeCatalog(
+            [alice],
+            new Dictionary<Guid, ResolvedVideoItem>
+            {
+                [longMovieShortPlay] = MovieItem(longMovieShortPlay, "Epic Movie", lib, visible: true, watched: false, runtimeSeconds: 7200),
+                [longMoviePausedResume] = MovieItem(longMoviePausedResume, "Resumed Movie", lib, visible: true, watched: false, runtimeSeconds: 7200),
+                [shortEpisode] = EpisodeItem(seriesId, shortEpisode, "Anime", lib, 1, 1, visible: true, seriesFullyWatched: false, runtimeSeconds: 1200)
+            });
+
+        var service = CreateService(records, catalog, new PluginConfiguration { MinimumPlayPercent = 10 });
+        var response = service.GetFeed(currentUserId, new FeedQueryOptions());
+
+        Assert.Equal(2, response.WeekSection.Items.Count);
+        Assert.Contains(response.WeekSection.Items, i => i.Title == "Resumed Movie");
+        Assert.Contains(response.WeekSection.Items, i => i.Title == "Anime");
+        Assert.DoesNotContain(response.WeekSection.Items, i => i.Title == "Epic Movie");
+    }
+
+    [Fact]
     public void GetFeed_RespectsLibraryAllowlistUserAllowlistAndJellyfinVisibility()
     {
         var currentUserId = Guid.NewGuid();
@@ -98,23 +141,23 @@ public sealed class FeedServiceTests
         var invisibleMovie = Guid.NewGuid();
         var excludedUserMovie = Guid.NewGuid();
 
-        var nowLocal = FixedNow.LocalDateTime;
+        var todayMidnight = FixedNow.LocalDateTime.Date;
         var records = new List<PlaybackActivityRecord>
         {
-            new(nowLocal.AddDays(-2), allowedUser.Id, okMovie, "Movie", "Visible Movie", 4000),
-            new(nowLocal.AddDays(-2), allowedUser.Id, excludedLibMovie, "Movie", "Other Library Movie", 4000),
-            new(nowLocal.AddDays(-2), allowedUser.Id, invisibleMovie, "Movie", "Restricted Movie", 4000),
-            new(nowLocal.AddDays(-2), excludedUser.Id, excludedUserMovie, "Movie", "Excluded User Movie", 4000)
+            new(todayMidnight.AddDays(-2), allowedUser.Id, okMovie, "Movie", "Visible Movie", 4000),
+            new(todayMidnight.AddDays(-2), allowedUser.Id, excludedLibMovie, "Movie", "Other Library Movie", 4000),
+            new(todayMidnight.AddDays(-2), allowedUser.Id, invisibleMovie, "Movie", "Restricted Movie", 4000),
+            new(todayMidnight.AddDays(-2), excludedUser.Id, excludedUserMovie, "Movie", "Excluded User Movie", 4000)
         };
 
         var catalog = new FakeCatalog(
             [allowedUser, excludedUser],
             new Dictionary<Guid, ResolvedVideoItem>
             {
-                [okMovie] = MovieItem(okMovie, "Visible Movie", allowedLib, visible: true, watched: false),
-                [excludedLibMovie] = MovieItem(excludedLibMovie, "Other Library Movie", excludedLib, visible: true, watched: false),
-                [invisibleMovie] = MovieItem(invisibleMovie, "Restricted Movie", allowedLib, visible: false, watched: false),
-                [excludedUserMovie] = MovieItem(excludedUserMovie, "Excluded User Movie", allowedLib, visible: true, watched: false)
+                [okMovie] = MovieItem(okMovie, "Visible Movie", allowedLib, visible: true, watched: false, runtimeSeconds: 6000),
+                [excludedLibMovie] = MovieItem(excludedLibMovie, "Other Library Movie", excludedLib, visible: true, watched: false, runtimeSeconds: 6000),
+                [invisibleMovie] = MovieItem(invisibleMovie, "Restricted Movie", allowedLib, visible: false, watched: false, runtimeSeconds: 6000),
+                [excludedUserMovie] = MovieItem(excludedUserMovie, "Excluded User Movie", allowedLib, visible: true, watched: false, runtimeSeconds: 6000)
             });
 
         var config = new PluginConfiguration
@@ -141,24 +184,23 @@ public sealed class FeedServiceTests
         var lib = Guid.NewGuid();
         var sharedMovie = Guid.NewGuid();
 
-        var nowLocal = FixedNow.LocalDateTime;
+        var todayMidnight = FixedNow.LocalDateTime.Date;
         var records = new List<PlaybackActivityRecord>
         {
-            new(nowLocal.AddDays(-2), alice.Id, sharedMovie, "Movie", "Interstellar", 5000),
-            new(nowLocal.AddDays(-3), bob.Id, sharedMovie, "Movie", "Interstellar", 4000)
+            new(todayMidnight.AddDays(-2), alice.Id, sharedMovie, "Movie", "Interstellar", 5000),
+            new(todayMidnight.AddDays(-3), bob.Id, sharedMovie, "Movie", "Interstellar", 4000)
         };
 
         var catalog = new FakeCatalog(
             [alice, bob],
             new Dictionary<Guid, ResolvedVideoItem>
             {
-                [sharedMovie] = MovieItem(sharedMovie, "Interstellar", lib, visible: true, watched: false)
+                [sharedMovie] = MovieItem(sharedMovie, "Interstellar", lib, visible: true, watched: false, runtimeSeconds: 10000)
             });
 
         var config = new PluginConfiguration { ShowUserAttribution = false };
         var service = CreateService(records, catalog, config);
 
-        // Even if caller supplies a userId query param, attribution-off mode ignores it and exposes no user info.
         var response = service.GetFeed(currentUserId, new FeedQueryOptions(FilterUserId: Guid.NewGuid()));
 
         Assert.False(response.ShowUserAttribution);
@@ -181,37 +223,34 @@ public sealed class FeedServiceTests
         var partiallyWatchedShow = Guid.NewGuid();
         var epId = Guid.NewGuid();
 
-        var nowLocal = FixedNow.LocalDateTime;
+        var todayMidnight = FixedNow.LocalDateTime.Date;
         var records = new List<PlaybackActivityRecord>
         {
-            new(nowLocal.AddDays(-2), alice.Id, watchedMovie, "Movie", "Already Seen", 5000),
-            new(nowLocal.AddDays(-3), alice.Id, unwatchedMovie, "Movie", "Fresh Movie", 5000),
-            new(nowLocal.AddDays(-4), bob.Id, epId, "Episode", "Ongoing Show S1E2", 2500)
+            new(todayMidnight.AddDays(-2), alice.Id, watchedMovie, "Movie", "Already Seen", 5000),
+            new(todayMidnight.AddDays(-3), alice.Id, unwatchedMovie, "Movie", "Fresh Movie", 5000),
+            new(todayMidnight.AddDays(-4), bob.Id, epId, "Episode", "Ongoing Show S1E2", 2500)
         };
 
         var catalog = new FakeCatalog(
             [alice, bob],
             new Dictionary<Guid, ResolvedVideoItem>
             {
-                [watchedMovie] = MovieItem(watchedMovie, "Already Seen", lib, visible: true, watched: true),
-                [unwatchedMovie] = MovieItem(unwatchedMovie, "Fresh Movie", lib, visible: true, watched: false),
-                [epId] = EpisodeItem(partiallyWatchedShow, epId, "Ongoing Show", lib, 1, 2, visible: true, seriesFullyWatched: false)
+                [watchedMovie] = MovieItem(watchedMovie, "Already Seen", lib, visible: true, watched: true, runtimeSeconds: 6000),
+                [unwatchedMovie] = MovieItem(unwatchedMovie, "Fresh Movie", lib, visible: true, watched: false, runtimeSeconds: 6000),
+                [epId] = EpisodeItem(partiallyWatchedShow, epId, "Ongoing Show", lib, 1, 2, visible: true, seriesFullyWatched: false, runtimeSeconds: 3000)
             });
 
         var service = CreateService(records, catalog, new PluginConfiguration());
 
-        // Hide fully watched removes Already Seen, keeps Fresh Movie and Ongoing Show
         var hideWatchedResp = service.GetFeed(currentUserId, new FeedQueryOptions(HideWatched: true));
         Assert.Equal(2, hideWatchedResp.WeekSection.Items.Count);
         Assert.DoesNotContain(hideWatchedResp.WeekSection.Items, i => i.Title == "Already Seen");
 
-        // Type filter = Series returns only Ongoing Show, while AvailableUsers still lists both Alice & Bob
         var seriesOnlyResp = service.GetFeed(currentUserId, new FeedQueryOptions(MediaType: "Series"));
         Assert.Single(seriesOnlyResp.WeekSection.Items);
         Assert.Equal("Ongoing Show", seriesOnlyResp.WeekSection.Items[0].Title);
         Assert.Equal(2, seriesOnlyResp.AvailableUsers.Count);
 
-        // User filter = Alice + HideWatched = true returns only Fresh Movie
         var combinedResp = service.GetFeed(currentUserId, new FeedQueryOptions(FilterUserId: alice.Id, MediaType: "Movie", HideWatched: true));
         Assert.Single(combinedResp.WeekSection.Items);
         Assert.Equal("Fresh Movie", combinedResp.WeekSection.Items[0].Title);
@@ -229,7 +268,7 @@ public sealed class FeedServiceTests
             new FixedTimeProvider(FixedNow));
     }
 
-    private static ResolvedVideoItem MovieItem(Guid id, string title, Guid libraryId, bool visible, bool watched)
+    private static ResolvedVideoItem MovieItem(Guid id, string title, Guid libraryId, bool visible, bool watched, long runtimeSeconds)
     {
         return new ResolvedVideoItem
         {
@@ -240,7 +279,8 @@ public sealed class FeedServiceTests
             ProductionYear = 2024,
             LibraryIds = [libraryId],
             IsVisibleToCurrentUser = visible,
-            IsFullyWatchedByCurrentUser = watched
+            IsFullyWatchedByCurrentUser = watched,
+            ItemRuntimeSeconds = runtimeSeconds
         };
     }
 
@@ -252,7 +292,8 @@ public sealed class FeedServiceTests
         int season,
         int episode,
         bool visible,
-        bool seriesFullyWatched)
+        bool seriesFullyWatched,
+        long runtimeSeconds)
     {
         return new ResolvedVideoItem
         {
@@ -264,6 +305,7 @@ public sealed class FeedServiceTests
             LibraryIds = [libraryId],
             IsVisibleToCurrentUser = visible,
             IsFullyWatchedByCurrentUser = seriesFullyWatched,
+            ItemRuntimeSeconds = runtimeSeconds,
             EpisodeId = episodeId,
             SeasonNumber = season,
             EpisodeNumber = episode
@@ -282,8 +324,7 @@ public sealed class FeedServiceTests
 
         public IReadOnlyList<PlaybackActivityRecord> ReadVideoActivity(
             DateTime windowStartLocal,
-            DateTime windowEndLocal,
-            int minimumPlayDurationSeconds)
+            DateTime windowEndExclusiveLocal)
         {
             return records;
         }

@@ -104,20 +104,18 @@ public sealed class PlaybackHistoryReader : IPlaybackHistoryReader
     /// <inheritdoc />
     public IReadOnlyList<PlaybackActivityRecord> ReadVideoActivity(
         DateTime windowStartLocal,
-        DateTime windowEndLocal,
-        int minimumPlayDurationSeconds)
+        DateTime windowEndExclusiveLocal)
     {
         if (!File.Exists(_databasePath))
         {
             return Array.Empty<PlaybackActivityRecord>();
         }
 
-        if (windowEndLocal < windowStartLocal)
+        if (windowEndExclusiveLocal <= windowStartLocal)
         {
             return Array.Empty<PlaybackActivityRecord>();
         }
 
-        var minDuration = Math.Max(0, minimumPlayDurationSeconds);
         var records = new List<PlaybackActivityRecord>();
 
         try
@@ -126,20 +124,19 @@ public sealed class PlaybackHistoryReader : IPlaybackHistoryReader
             using var command = connection.CreateCommand();
 
             // Pad the SQL string window slightly on both sides to account for fractional seconds or UTC/local suffixes,
-            // then perform exact DateTime filtering in C# after parsing.
+            // then perform exact [windowStartLocal, windowEndExclusiveLocal) DateTime filtering in C# after parsing.
             command.CommandText = """
                 SELECT DateCreated, UserId, ItemId, ItemType, ItemName, PlayDuration
                 FROM PlaybackActivity
                 WHERE LOWER(ItemType) IN ('movie', 'episode', 'musicvideo', 'video')
-                  AND PlayDuration >= @minDuration
+                  AND PlayDuration > 0
                   AND DateCreated >= @sqlStart
                   AND DateCreated <= @sqlEnd
                 ORDER BY DateCreated DESC;
                 """;
 
-            command.Parameters.AddWithValue("@minDuration", minDuration);
             command.Parameters.AddWithValue("@sqlStart", windowStartLocal.AddDays(-1).ToString(SqlDateTimeFormat, CultureInfo.InvariantCulture));
-            command.Parameters.AddWithValue("@sqlEnd", windowEndLocal.AddDays(1).ToString(SqlDateTimeFormat, CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("@sqlEnd", windowEndExclusiveLocal.AddDays(1).ToString(SqlDateTimeFormat, CultureInfo.InvariantCulture));
 
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -155,7 +152,7 @@ public sealed class PlaybackHistoryReader : IPlaybackHistoryReader
                     continue;
                 }
 
-                if (parsedLocalDate < windowStartLocal || parsedLocalDate > windowEndLocal)
+                if (parsedLocalDate < windowStartLocal || parsedLocalDate >= windowEndExclusiveLocal)
                 {
                     continue;
                 }
@@ -175,7 +172,7 @@ public sealed class PlaybackHistoryReader : IPlaybackHistoryReader
 
                 var itemName = reader.IsDBNull(4) ? string.Empty : reader.GetString(4);
                 var playDuration = reader.IsDBNull(5) ? 0 : reader.GetInt32(5);
-                if (playDuration < minDuration)
+                if (playDuration <= 0)
                 {
                     continue;
                 }
@@ -215,8 +212,6 @@ public sealed class PlaybackHistoryReader : IPlaybackHistoryReader
             return false;
         }
 
-        // Playback Reporting stores DateTime.Now as "yyyy-MM-dd HH:mm:ss.fffffff" (or "yyyy-MM-dd HH:mm:ss")
-        // without a timezone offset, or occasionally with an explicit 'Z' / offset.
         if (DateTimeOffset.TryParse(
                 text,
                 CultureInfo.InvariantCulture,

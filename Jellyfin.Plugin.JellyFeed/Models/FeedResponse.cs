@@ -9,12 +9,12 @@ namespace Jellyfin.Plugin.JellyFeed.Models;
 public sealed record FeedResponse
 {
     /// <summary>
-    /// Gets the rolling past-week section (1-7 days ago).
+    /// Gets the rolling past-week section (before today back to 7 calendar days ago).
     /// </summary>
-    public FeedSectionDto WeekSection { get; init; } = new("week", "Past Week", "1–7 days ago", Array.Empty<FeedItemDto>());
+    public FeedSectionDto WeekSection { get; init; } = new("week", "Past Week", "Yesterday – 7 days ago", Array.Empty<FeedItemDto>());
 
     /// <summary>
-    /// Gets the non-overlapping rolling past-month section (8-30 days ago).
+    /// Gets the non-overlapping rolling past-month section (8-30 calendar days ago).
     /// </summary>
     public FeedSectionDto MonthSection { get; init; } = new("month", "Earlier This Month", "8–30 days ago", Array.Empty<FeedItemDto>());
 
@@ -34,9 +34,14 @@ public sealed record FeedResponse
     public bool ShowUserAttribution { get; init; }
 
     /// <summary>
-    /// Gets the configured minimum age delay in hours.
+    /// Gets the configured calendar-day privacy delay (1 = before today / midnight).
     /// </summary>
-    public int MinimumAgeHours { get; init; }
+    public int MinimumAgeDays { get; init; }
+
+    /// <summary>
+    /// Gets the configured minimum watch percentage of item runtime.
+    /// </summary>
+    public int MinimumPlayPercent { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the Playback Reporting database was available and readable.
