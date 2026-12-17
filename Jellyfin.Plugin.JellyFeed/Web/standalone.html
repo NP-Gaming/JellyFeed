@@ -337,13 +337,15 @@
                 });
             }
 
+            var assetVersion = '{{JELLYFEED_VERSION}}';
+
             var cssLink = document.createElement('link');
             cssLink.rel = 'stylesheet';
-            cssLink.href = buildUrl('JellyFeed/Client/jellyfeed.css');
+            cssLink.href = buildUrl('JellyFeed/Client/jellyfeed.css', { v: assetVersion });
             document.head.appendChild(cssLink);
 
             var script = document.createElement('script');
-            script.src = buildUrl('JellyFeed/Client/jellyfeed.js');
+            script.src = buildUrl('JellyFeed/Client/jellyfeed.js', { v: assetVersion });
             script.addEventListener('load', startApp);
             script.addEventListener('error', function () {
                 showLogin('Failed to load JellyFeed client assets.');
