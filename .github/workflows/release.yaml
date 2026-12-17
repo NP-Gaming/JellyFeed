@@ -72,7 +72,7 @@ jobs:
           jq -n \
             --arg guid "6467207c-ec5a-4382-9ac7-6d3cc1843ed4" \
             --arg name "JellyFeed" \
-            --arg description "Adds a JellyFeed social video activity feed page to Jellyfin 12 via Plugin Pages (powered by File Transformation) and Playback Reporting history, with calendar-day privacy delay, per-library/per-user allowlists, and native watched indicators." \
+            --arg description "Adds a JellyFeed social video activity feed to Jellyfin 12 powered by Playback Reporting, accessible directly at /JellyFeed/Web and optionally in the Jellyfin menu via Plugin Pages." \
             --arg overview "See what other users on your Jellyfin server have been watching to get inspired." \
             --arg owner "NP-Gaming" \
             --arg category "General" \
