@@ -12,6 +12,16 @@
 
 ---
 
+## Preview
+
+<p align="center">
+  <img src="assets/preview.png" alt="JellyFeed UI Preview (geometric placeholders)" width="820" />
+</p>
+
+*Rendered directly from JellyFeed's web UI using geometric placeholder artwork and sample users.*
+
+---
+
 ## Features
 
 - **Semi-private calendar-day delay** — By default, only shows activity watched **before today (midnight)** so nobody is watched in real time. Configurable in plugin settings (`0` to include today, `1` for before today, or `2+` calendar days).
