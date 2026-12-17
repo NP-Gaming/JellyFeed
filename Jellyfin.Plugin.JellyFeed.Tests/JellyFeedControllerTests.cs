@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text;
 using Jellyfin.Plugin.JellyFeed.Controllers;
 using Jellyfin.Plugin.JellyFeed.Models;
 using Jellyfin.Plugin.JellyFeed.Services;
@@ -24,34 +22,44 @@ public sealed class JellyFeedControllerTests
     }
 
     [Fact]
-    public void GetStandaloneWebPage_ReturnsEmbeddedHtmlShell()
+    public void GetStandaloneWebPage_ReturnsVersionedHtmlWithNoCache()
     {
         var controller = CreateController();
 
-        var result = Assert.IsType<FileStreamResult>(controller.GetStandaloneWebPage());
+        var result = Assert.IsType<ContentResult>(controller.GetStandaloneWebPage());
 
         Assert.Equal("text/html; charset=utf-8", result.ContentType);
-        using var reader = new StreamReader(result.FileStream, Encoding.UTF8);
-        var html = reader.ReadToEnd();
-        Assert.Contains("jf-standalone-page", html, StringComparison.Ordinal);
-        Assert.Contains("Users/AuthenticateByName", html, StringComparison.Ordinal);
+        Assert.NotNull(result.Content);
+        Assert.Contains("jf-standalone-page", result.Content, StringComparison.Ordinal);
+        Assert.Contains("Users/AuthenticateByName", result.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("{{JELLYFEED_VERSION}}", result.Content, StringComparison.Ordinal);
+        Assert.Contains("no-cache", controller.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void EmbeddedWebAssets_AreAllServedWithExpectedContentTypes()
+    public void EmbeddedWebAssets_AreAllServedWithExpectedContentTypesAndCaching()
     {
         var controller = CreateController();
 
-        var page = Assert.IsType<FileStreamResult>(controller.GetPluginPage());
+        var page = Assert.IsType<ContentResult>(controller.GetPluginPage());
         Assert.Equal("text/html; charset=utf-8", page.ContentType);
-        page.FileStream.Dispose();
+        Assert.NotNull(page.Content);
+        Assert.DoesNotContain("{{JELLYFEED_VERSION}}", page.Content, StringComparison.Ordinal);
+        Assert.Contains("no-cache", controller.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
 
-        var js = Assert.IsType<FileStreamResult>(controller.GetClientScript());
-        Assert.Equal("application/javascript; charset=utf-8", js.ContentType);
-        js.FileStream.Dispose();
+        var jsUnversioned = Assert.IsType<FileStreamResult>(controller.GetClientScript());
+        Assert.Equal("application/javascript; charset=utf-8", jsUnversioned.ContentType);
+        Assert.Equal("no-cache", controller.Response.Headers.CacheControl.ToString());
+        jsUnversioned.FileStream.Dispose();
 
-        var css = Assert.IsType<FileStreamResult>(controller.GetClientStylesheet());
+        var jsVersioned = Assert.IsType<FileStreamResult>(controller.GetClientScript("1.1.1.0"));
+        Assert.Equal("application/javascript; charset=utf-8", jsVersioned.ContentType);
+        Assert.Contains("max-age=", controller.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
+        jsVersioned.FileStream.Dispose();
+
+        var css = Assert.IsType<FileStreamResult>(controller.GetClientStylesheet("1.1.1.0"));
         Assert.Equal("text/css; charset=utf-8", css.ContentType);
+        Assert.Contains("max-age=", controller.Response.Headers.CacheControl.ToString(), StringComparison.Ordinal);
         css.FileStream.Dispose();
     }
 

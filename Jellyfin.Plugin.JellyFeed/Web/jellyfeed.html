@@ -31,11 +31,18 @@
             return;
         }
 
-        if (!document.getElementById('jellyfeed-stylesheet')) {
+        var assetVersion = '{{JELLYFEED_VERSION}}';
+
+        var existingLink = document.getElementById('jellyfeed-stylesheet');
+        if (!existingLink || existingLink.getAttribute('data-jf-version') !== assetVersion) {
+            if (existingLink) {
+                existingLink.remove();
+            }
             var link = document.createElement('link');
             link.id = 'jellyfeed-stylesheet';
             link.rel = 'stylesheet';
-            link.href = api.getUrl('JellyFeed/Client/jellyfeed.css');
+            link.setAttribute('data-jf-version', assetVersion);
+            link.href = api.getUrl('JellyFeed/Client/jellyfeed.css', { v: assetVersion });
             document.head.appendChild(link);
         }
 
@@ -45,20 +52,24 @@
             }
         }
 
-        if (window.JellyFeedPage && typeof window.JellyFeedPage.mount === 'function') {
-            mountPage();
+        var existingScript = document.getElementById('jellyfeed-script');
+        if (existingScript && existingScript.getAttribute('data-jf-version') === assetVersion) {
+            if (window.JellyFeedPage && typeof window.JellyFeedPage.mount === 'function') {
+                mountPage();
+            } else {
+                existingScript.addEventListener('load', mountPage);
+            }
             return;
         }
 
-        var existingScript = document.getElementById('jellyfeed-script');
         if (existingScript) {
-            existingScript.addEventListener('load', mountPage);
-            return;
+            existingScript.remove();
         }
 
         var script = document.createElement('script');
         script.id = 'jellyfeed-script';
-        script.src = api.getUrl('JellyFeed/Client/jellyfeed.js');
+        script.setAttribute('data-jf-version', assetVersion);
+        script.src = api.getUrl('JellyFeed/Client/jellyfeed.js', { v: assetVersion });
         script.addEventListener('load', mountPage);
         script.addEventListener('error', function () {
             var content = root.querySelector('.jf-content');

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Mime;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text;
 using Jellyfin.Plugin.JellyFeed.Configuration;
 using Jellyfin.Plugin.JellyFeed.Models;
 using Jellyfin.Plugin.JellyFeed.Services;
@@ -70,7 +71,7 @@ public sealed class JellyFeedController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetStandaloneWebPage()
     {
-        return ServeEmbeddedResource("standalone.html", "text/html; charset=utf-8", cacheSeconds: 60);
+        return ServeVersionedHtmlResource("standalone.html");
     }
 
     /// <summary>
@@ -84,35 +85,37 @@ public sealed class JellyFeedController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetPluginPage()
     {
-        return ServeEmbeddedResource("jellyfeed.html", "text/html; charset=utf-8", cacheSeconds: 60);
+        return ServeVersionedHtmlResource("jellyfeed.html");
     }
 
     /// <summary>
     /// Serves the embedded JellyFeed client JavaScript module.
     /// </summary>
+    /// <param name="v">Optional plugin version query parameter for immutable caching.</param>
     /// <returns>The embedded JavaScript file.</returns>
     [HttpGet("Client/jellyfeed.js")]
     [AllowAnonymous]
     [Produces("application/javascript")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetClientScript()
+    public ActionResult GetClientScript([FromQuery] string? v = null)
     {
-        return ServeEmbeddedResource("jellyfeed.js", "application/javascript; charset=utf-8", cacheSeconds: 300);
+        return ServeEmbeddedResource("jellyfeed.js", "application/javascript; charset=utf-8", hasVersionQuery: !string.IsNullOrWhiteSpace(v));
     }
 
     /// <summary>
     /// Serves the embedded JellyFeed client stylesheet.
     /// </summary>
+    /// <param name="v">Optional plugin version query parameter for immutable caching.</param>
     /// <returns>The embedded CSS file.</returns>
     [HttpGet("Client/jellyfeed.css")]
     [AllowAnonymous]
     [Produces("text/css")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public ActionResult GetClientStylesheet()
+    public ActionResult GetClientStylesheet([FromQuery] string? v = null)
     {
-        return ServeEmbeddedResource("jellyfeed.css", "text/css; charset=utf-8", cacheSeconds: 300);
+        return ServeEmbeddedResource("jellyfeed.css", "text/css; charset=utf-8", hasVersionQuery: !string.IsNullOrWhiteSpace(v));
     }
 
     /// <summary>
@@ -190,7 +193,28 @@ public sealed class JellyFeedController : ControllerBase
         });
     }
 
-    private ActionResult ServeEmbeddedResource(string fileName, string contentType, int cacheSeconds)
+    private ActionResult ServeVersionedHtmlResource(string fileName)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var resourceName = EmbeddedResourcePrefix + fileName;
+        using var stream = assembly.GetManifestResourceStream(resourceName);
+
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var version = Plugin.Instance?.Version.ToString()
+            ?? assembly.GetName().Version?.ToString()
+            ?? "1";
+        var html = reader.ReadToEnd().Replace("{{JELLYFEED_VERSION}}", version, StringComparison.Ordinal);
+
+        Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        return Content(html, "text/html; charset=utf-8", Encoding.UTF8);
+    }
+
+    private ActionResult ServeEmbeddedResource(string fileName, string contentType, bool hasVersionQuery)
     {
         var assembly = Assembly.GetExecutingAssembly();
         var resourceName = EmbeddedResourcePrefix + fileName;
@@ -201,7 +225,9 @@ public sealed class JellyFeedController : ControllerBase
             return NotFound();
         }
 
-        Response.Headers.CacheControl = $"public, max-age={cacheSeconds}";
+        Response.Headers.CacheControl = hasVersionQuery
+            ? "public, max-age=86400"
+            : "no-cache";
         return File(stream, contentType);
     }
 
