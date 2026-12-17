@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/NP-Gaming/JellyFeed/master/assets/logo.png",
     "versions": [
       {
+        "version": "1.1.0.0",
+        "changelog": "JellyFeed release for Jellyfin 12.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/NP-Gaming/JellyFeed/releases/download/v1.1.0.0/JellyFeed_1.1.0.0.zip",
+        "checksum": "64351232cb8cdcdf608ba58255afd94d",
+        "timestamp": "2026-12-17T08:32:18Z"
+      },
+      {
         "version": "1.0.0.0",
         "changelog": "Initial 1.0.0.0 release of JellyFeed for Jellyfin 12 (.NET 10).",
         "targetAbi": "12.0.0.0",
