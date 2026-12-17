@@ -48,7 +48,7 @@ jobs:
           node --check Jellyfin.Plugin.JellyFeed/Web/jellyfeed.js
           python3 - <<'PY'
           import re, subprocess, sys
-          for path in ["Jellyfin.Plugin.JellyFeed/Web/jellyfeed.html", "Jellyfin.Plugin.JellyFeed/Configuration/configPage.html"]:
+          for path in ["Jellyfin.Plugin.JellyFeed/Web/standalone.html", "Jellyfin.Plugin.JellyFeed/Web/jellyfeed.html", "Jellyfin.Plugin.JellyFeed/Configuration/configPage.html"]:
               html = open(path, encoding="utf-8").read()
               scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
               assert len(scripts) == 1, f"{path}: expected 1 script block"

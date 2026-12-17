@@ -12,16 +12,16 @@
                     <div class="verticalSection">
                         <h2 class="sectionTitle">JellyFeed Settings</h2>
                         <p class="fieldDescription">
-                            Configure what appears on the JellyFeed page. JellyFeed registers as a user page via
-                            Plugin Pages (powered by File Transformation) and reads video-only watch history from
-                            Playback Reporting with a semi-private delay.
+                            Configure what appears in JellyFeed. Only <strong>Playback Reporting</strong> is required —
+                            JellyFeed is always accessible directly at <a id="JellyFeedStandaloneLink" href="/JellyFeed/Web" target="_blank" rel="noopener noreferrer" style="color: #00a4dc;">/JellyFeed/Web</a>,
+                            and optionally registers an in-app menu entry if <strong>Plugin Pages</strong> is installed.
                         </p>
                     </div>
 
                     <div id="JellyFeedStatusPanel" class="paperList" style="padding: 1em 1.25em; margin-bottom: 1.5em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);">
                         <div style="font-weight: 600; margin-bottom: 0.5em;">Integration Status</div>
-                        <div id="JellyFeedPluginPagesStatus" style="margin-bottom: 0.35em;">Checking Plugin Pages...</div>
-                        <div id="JellyFeedDbStatus">Checking Playback Reporting database...</div>
+                        <div id="JellyFeedDbStatus" style="margin-bottom: 0.35em;">Checking Playback Reporting database...</div>
+                        <div id="JellyFeedPluginPagesStatus">Checking Plugin Pages (optional)...</div>
                     </div>
 
                     <div class="verticalSection">
@@ -88,22 +88,22 @@
                     </div>
 
                     <div class="verticalSection">
-                        <h3 class="sectionTitle">Plugin Page &amp; Display</h3>
+                        <h3 class="sectionTitle">Navigation &amp; Display</h3>
 
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
                                 <input id="EnablePluginPage" name="EnablePluginPage" type="checkbox" is="emby-checkbox" />
-                                <span>Enable JellyFeed page in the Jellyfin menu (via Plugin Pages)</span>
+                                <span>Register JellyFeed in the Jellyfin menu (optional — requires Plugin Pages)</span>
                             </label>
                             <div class="fieldDescription checkboxFieldDescription">
-                                Requires the Plugin Pages (v3+) and File Transformation plugins. Refresh the browser after changing.
+                                Only used if Plugin Pages (v3+) is installed. Regardless of this setting, JellyFeed is always accessible at /JellyFeed/Web.
                             </div>
                         </div>
 
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="SidebarLabel">Menu label</label>
+                            <label class="inputLabel inputLabelUnfocused" for="SidebarLabel">Page &amp; menu title</label>
                             <input id="SidebarLabel" name="SidebarLabel" type="text" is="emby-input" maxlength="40" />
-                            <div class="fieldDescription">Display name shown in the Jellyfin navigation menu and page heading (default: JellyFeed).</div>
+                            <div class="fieldDescription">Display name shown in the JellyFeed page heading and optional menu entry (default: JellyFeed).</div>
                         </div>
 
                         <div class="inputContainer">
@@ -212,9 +212,17 @@
                     document.querySelector('#UserChecklistContainer').style.display = allUsers ? 'none' : 'block';
                 }
 
-                function setStatusLine(element, ok, text) {
-                    element.textContent = (ok ? 'OK: ' : 'Notice: ') + text;
-                    element.style.color = ok ? '#52b54b' : '#f0ad4e';
+                function setStatusLine(element, mode, text) {
+                    if (mode === 'ok') {
+                        element.textContent = 'OK: ' + text;
+                        element.style.color = '#52b54b';
+                    } else if (mode === 'info') {
+                        element.textContent = 'Optional: ' + text;
+                        element.style.color = '#6ec6ff';
+                    } else {
+                        element.textContent = 'Notice: ' + text;
+                        element.style.color = '#f0ad4e';
+                    }
                 }
 
                 document.querySelector('#IncludeAllVideoLibraries')
@@ -225,6 +233,13 @@
                 document.querySelector('#JellyFeedConfigPage')
                     .addEventListener('pageshow', function () {
                         Dashboard.showLoadingMsg();
+
+                        var standaloneLink = document.querySelector('#JellyFeedStandaloneLink');
+                        if (standaloneLink && window.ApiClient) {
+                            var standaloneUrl = ApiClient.getUrl('JellyFeed/Web');
+                            standaloneLink.href = standaloneUrl;
+                            standaloneLink.textContent = standaloneUrl;
+                        }
 
                         Promise.all([
                             ApiClient.getPluginConfiguration(JellyFeedConfig.pluginUniqueId),
@@ -256,12 +271,12 @@
                             var dbEl = document.querySelector('#JellyFeedDbStatus');
 
                             if (meta._error) {
-                                setStatusLine(ppEl, false, 'Could not load diagnostics (' + meta._error + ').');
-                                setStatusLine(dbEl, false, 'Could not load libraries or users.');
+                                setStatusLine(dbEl, 'warn', 'Could not load diagnostics (' + meta._error + ').');
+                                setStatusLine(ppEl, 'warn', 'Could not load Plugin Pages status.');
                             } else {
                                 var ppOk = Boolean(pick(meta, 'PluginPagesDetected', 'pluginPagesDetected'));
                                 var ppStatus = pick(meta, 'PluginPagesStatus', 'pluginPagesStatus') || '';
-                                setStatusLine(ppEl, ppOk, ppStatus);
+                                setStatusLine(ppEl, ppOk ? 'ok' : 'info', ppStatus);
 
                                 var dbStatus = pick(meta, 'DatabaseStatus', 'databaseStatus') || {};
                                 var dbOk = Boolean(pick(dbStatus, 'IsReadable', 'isReadable'));
@@ -269,7 +284,7 @@
                                 var dbMsg = pick(dbStatus, 'Message', 'message');
                                 setStatusLine(
                                     dbEl,
-                                    dbOk,
+                                    dbOk ? 'ok' : 'warn',
                                     dbOk
                                         ? ('Playback Reporting database connected (' + videoCount + ' video play records).')
                                         : (dbMsg || 'Playback Reporting database not available.')

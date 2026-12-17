@@ -18,22 +18,28 @@
 - **Past Week & Earlier This Month sections** — Two non-overlapping rolling sections (**Yesterday – 7 days ago** and **8–30 days ago**), each cleanly split into **Movies** and **TV Shows** subsections.
 - **Spoiler-free Series cards & smart deduplication** — TV episodes are resolved to their parent **Series** with no episode numbers shown. If someone has been watching a show over several weeks, it appears once in **Past Week**. If multiple users watch the same Movie or Series, they are combined onto a single card with stacked initials badges.
 - **Percentage-of-runtime threshold** — Filters out accidental short clicks using a configurable percentage of each movie or episode's total runtime (default **10%**), summing paused/resumed sessions cleanly.
-- **Native Jellyfin 12 UI (non-destructive)** — Registers as a user-facing page through **Plugin Pages** (powered by **File Transformation**), modifying zero web files on disk. Fully watched titles are marked with a Jellyfin-style **green border and checkmark**, and clicking any poster opens its native Jellyfin details page.
+- **Standalone web page + optional in-app menu** — Works out of the box at **`https://<your-jellyfin>/JellyFeed/Web`** (reuses your existing Jellyfin Web login automatically on the same origin, with a built-in Jellyfin sign-in form fallback and zero extra UI plugins required!). If **Plugin Pages** + **File Transformation** are also installed, JellyFeed automatically registers an in-app navigation entry as well.
 - **Discovery filters & strict permissions** — Filter by video type (**All Videos / Movies / TV Shows**) and **Hide what I watched** (hides only fully watched items). Every title is checked with Jellyfin's `BaseItem.IsVisible` so users never see items from libraries they don't have access to.
-- **Admin controls** — Choose specific video libraries and users to include, toggle whether user attribution is shown (when disabled, user identities are completely stripped from API responses), and view live **Plugin Pages** + **Playback Reporting** status right in Dashboard settings.
+- **Admin controls** — Choose specific video libraries and users to include, toggle whether user attribution is shown (when disabled, user identities are completely stripped from API responses), and view live integration status right in Dashboard settings.
 
 ---
 
 ## Prerequisites
 
-Install and enable the following plugins on your **Jellyfin 12.x** server first:
-
-1. **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** (`v3+` for Jellyfin 12)
-2. **[Plugin Pages](https://github.com/IAmParadox27/jellyfin-plugin-pages)** (`v3+` for Jellyfin 12)
-   - Both can be installed from IAmParadox27's repository: `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`
-3. **[Playback Reporting](https://github.com/jellyfin/jellyfin-plugin-playbackreporting)** (`v19+` for Jellyfin 12, available in the official Jellyfin plugin catalog)
+### Required
+1. **Jellyfin Server 12.x** (`.NET 10`)
+2. **[Playback Reporting](https://github.com/jellyfin/jellyfin-plugin-playbackreporting)** (`v19+` for Jellyfin 12, available in the official Jellyfin plugin catalog)
 
 > JellyFeed opens `playback_reporting.db` in **read-only** mode and never writes to or locks Playback Reporting's database.
+
+### Optional (only if you want an in-app sidebar entry without editing `config.json`)
+- **[File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** (`v3+`) + **[Plugin Pages](https://github.com/IAmParadox27/jellyfin-plugin-pages)** (`v3+`) from `https://www.iamparadox.dev/jellyfin/plugins/manifest.json`
+- *Alternatively*, you can link directly to `/JellyFeed/Web` in Jellyfin's built-in `config.json` `menuLinks` without installing any extra plugins:
+  ```json
+  "menuLinks": [
+    { "name": "JellyFeed", "url": "/JellyFeed/Web", "icon": "dynamic_feed" }
+  ]
+  ```
 
 ---
 
@@ -49,8 +55,8 @@ Install and enable the following plugins on your **Jellyfin 12.x** server first:
      https://raw.githubusercontent.com/NP-Gaming/JellyFeed/master/manifest.json
      ```
 3. Click **Save**, open the **Catalog** tab, find **JellyFeed** under **General**, and click **Install**.
-4. **Restart Jellyfin**, then hard-refresh your browser (`Ctrl+F5` / `Cmd+Shift+R`).
-5. Open **Dashboard → Plugins → JellyFeed** to verify both **Plugin Pages** and **Playback Reporting** show `OK` in the Integration Status banner and customize your preferences.
+4. **Restart Jellyfin**, then open **`https://<your-jellyfin>/JellyFeed/Web`** (or hard-refresh Jellyfin Web if using optional Plugin Pages).
+5. Open **Dashboard → Plugins → JellyFeed** to verify **Playback Reporting** shows `OK` and customize your libraries, users, and privacy preferences.
 
 ### Option 2: Manual Installation
 

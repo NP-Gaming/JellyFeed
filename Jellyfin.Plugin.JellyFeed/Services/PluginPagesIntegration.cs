@@ -96,8 +96,8 @@ public static class PluginPagesIntegration
             if (pluginPagesAssembly is null)
             {
                 IsRegistered = false;
-                RegistrationStatus = "Plugin Pages plugin was not detected. Install Plugin Pages (v3+, which uses File Transformation) so JellyFeed appears in the Jellyfin menu.";
-                logger?.LogWarning("JellyFeed: {Status}", RegistrationStatus);
+                RegistrationStatus = "Plugin Pages not detected (optional). JellyFeed works standalone at /JellyFeed/Web.";
+                logger?.LogInformation("JellyFeed: {Status}", RegistrationStatus);
                 return;
             }
 
@@ -109,7 +109,7 @@ public static class PluginPagesIntegration
             if (registerMethod is null || parameters is null || parameters.Length != 1)
             {
                 IsRegistered = false;
-                RegistrationStatus = "Plugin Pages was detected, but its v3 RegisterPage API was not found. Please update Plugin Pages to v3+ for Jellyfin 12.";
+                RegistrationStatus = "Plugin Pages was detected, but its v3 RegisterPage API was not found. JellyFeed still works standalone at /JellyFeed/Web.";
                 logger?.LogWarning("JellyFeed: {Status}", RegistrationStatus);
                 return;
             }
@@ -126,7 +126,7 @@ public static class PluginPagesIntegration
             if (parseMethod is null)
             {
                 IsRegistered = false;
-                RegistrationStatus = "Unable to locate JObject.Parse on Plugin Pages' RegisterPage parameter type.";
+                RegistrationStatus = "Unable to locate JObject.Parse on Plugin Pages' RegisterPage parameter type. JellyFeed still works standalone at /JellyFeed/Web.";
                 logger?.LogWarning("JellyFeed: {Status}", RegistrationStatus);
                 return;
             }
@@ -136,8 +136,8 @@ public static class PluginPagesIntegration
 
             IsRegistered = true;
             RegistrationStatus = config.EnablePluginPage
-                ? "Connected to Plugin Pages (JellyFeed page registered)."
-                : "Connected to Plugin Pages (JellyFeed page is currently hidden via settings).";
+                ? "Connected to Plugin Pages (in-app menu active)."
+                : "Connected to Plugin Pages (in-app menu hidden via settings).";
             logger?.LogInformation("JellyFeed: Registered page '{PageId}' with Plugin Pages.", PageId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101010" />
+    <title>JellyFeed</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100%;
+            background: #101010;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+    </style>
+</head>
+<body class="jf-standalone-body">
+    <header class="jf-standalone-bar">
+        <div class="jf-standalone-bar-inner">
+            <a id="jf-back-link" class="jf-back-link" href="/web/">
+                <span aria-hidden="true">&#8592;</span>
+                <span>Back to Jellyfin</span>
+            </a>
+            <div class="jf-standalone-account" id="jf-standalone-account" style="display: none;">
+                <span id="jf-standalone-username" class="jf-standalone-username"></span>
+                <button type="button" id="jf-signout-btn" class="jf-signout-btn">Sign out</button>
+            </div>
+        </div>
+    </header>
+
+    <main id="jf-standalone-main" class="jf-standalone-main">
+        <div id="jf-standalone-login" class="jf-login-wrap" style="display: none;">
+            <div class="jf-login-card">
+                <h1 class="jf-login-title">Sign in to JellyFeed</h1>
+                <p class="jf-login-subtitle">Use your Jellyfin account to see what others on your server have been watching.</p>
+                <form id="jf-login-form" class="jf-login-form">
+                    <label class="jf-login-label">
+                        <span>Username</span>
+                        <input id="jf-login-username" class="jf-login-input" type="text" autocomplete="username" required />
+                    </label>
+                    <label class="jf-login-label">
+                        <span>Password</span>
+                        <input id="jf-login-password" class="jf-login-input" type="password" autocomplete="current-password" />
+                    </label>
+                    <div id="jf-login-error" class="jf-login-error" style="display: none;"></div>
+                    <button type="submit" id="jf-login-submit" class="jf-login-btn">Sign In</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="jf-standalone-page" class="jellyfeed-page" data-jf-mounted="false" style="display: none;">
+            <div class="jf-container">
+                <div class="jf-header">
+                    <div>
+                        <h1 class="jf-title">JellyFeed</h1>
+                        <p class="jf-subtitle">See what others on your server have been watching to get inspired.</p>
+                    </div>
+                    <button type="button" class="jf-refresh-btn">Refresh</button>
+                </div>
+
+                <div class="jf-filter-bar"></div>
+                <div class="jf-content">
+                    <div class="jf-loading">Loading activity feed...</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            var SESSION_AUTH_KEY = 'jellyfeed.standaloneAuth';
+            var DEVICE_ID_KEY = 'jellyfeed.deviceId';
+
+            function computeBasePath() {
+                var path = window.location.pathname || '';
+                var stripped = path.replace(/\/jellyfeed\/web\/?$/i, '');
+                return stripped.replace(/\/+$/, '');
+            }
+
+            var basePath = computeBasePath();
+            var backLink = document.getElementById('jf-back-link');
+            if (backLink) {
+                backLink.setAttribute('href', basePath + '/web/');
+            }
+
+            function buildUrl(endpoint, params) {
+                var cleanEndpoint = String(endpoint || '').replace(/^\/+/, '');
+                var url = basePath + '/' + cleanEndpoint;
+                if (params && typeof params === 'object') {
+                    var qs = [];
+                    Object.keys(params).forEach(function (key) {
+                        var value = params[key];
+                        if (value !== undefined && value !== null && value !== '') {
+                            qs.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(value)));
+                        }
+                    });
+                    if (qs.length > 0) {
+                        url += (url.indexOf('?') === -1 ? '?' : '&') + qs.join('&');
+                    }
+                }
+                return url;
+            }
+
+            function getOrCreateDeviceId() {
+                try {
+                    var existing = window.localStorage.getItem(DEVICE_ID_KEY);
+                    if (existing) {
+                        return existing;
+                    }
+                    var generated = 'jellyfeed-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+                    window.localStorage.setItem(DEVICE_ID_KEY, generated);
+                    return generated;
+                } catch (_err) {
+                    return 'jellyfeed-web';
+                }
+            }
+
+            function readStandaloneSession() {
+                try {
+                    var raw = window.sessionStorage.getItem(SESSION_AUTH_KEY);
+                    if (!raw) {
+                        return null;
+                    }
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.accessToken) {
+                        return parsed;
+                    }
+                } catch (_err) {
+                    // Ignore malformed storage.
+                }
+                return null;
+            }
+
+            function saveStandaloneSession(token, username) {
+                try {
+                    window.sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify({
+                        accessToken: token,
+                        username: username || ''
+                    }));
+                } catch (_err) {
+                    // Ignore storage restrictions.
+                }
+            }
+
+            function clearStandaloneSession() {
+                try {
+                    window.sessionStorage.removeItem(SESSION_AUTH_KEY);
+                } catch (_err) {
+                    // Ignore storage restrictions.
+                }
+            }
+
+            function readJellyfinWebToken() {
+                try {
+                    var raw = window.localStorage.getItem('jellyfin_credentials');
+                    if (!raw) {
+                        return null;
+                    }
+                    var creds = JSON.parse(raw);
+                    var servers = creds && Array.isArray(creds.Servers) ? creds.Servers : [];
+                    var currentOrigin = (window.location.origin + basePath).toLowerCase().replace(/\/+$/, '');
+
+                    var matched = null;
+                    for (var i = 0; i < servers.length; i++) {
+                        var s = servers[i];
+                        if (!s || !s.AccessToken) {
+                            continue;
+                        }
+                        var addresses = [s.ManualAddress, s.LocalAddress, s.RemoteAddress];
+                        for (var j = 0; j < addresses.length; j++) {
+                            var addr = addresses[j];
+                            if (addr && String(addr).toLowerCase().replace(/\/+$/, '') === currentOrigin) {
+                                matched = s;
+                                break;
+                            }
+                        }
+                        if (matched) {
+                            break;
+                        }
+                    }
+
+                    if (!matched) {
+                        for (var k = 0; k < servers.length; k++) {
+                            if (servers[k] && servers[k].AccessToken) {
+                                matched = servers[k];
+                                break;
+                            }
+                        }
+                    }
+
+                    return matched ? matched.AccessToken : null;
+                } catch (_err) {
+                    return null;
+                }
+            }
+
+            var ignoreJellyfinWebToken = false;
+
+            function getActiveToken() {
+                var standalone = readStandaloneSession();
+                if (standalone && standalone.accessToken) {
+                    return standalone.accessToken;
+                }
+                if (!ignoreJellyfinWebToken) {
+                    return readJellyfinWebToken();
+                }
+                return null;
+            }
+
+            var standaloneApiClient = {
+                getUrl: buildUrl,
+                accessToken: getActiveToken
+            };
+
+            var loginWrap = document.getElementById('jf-standalone-login');
+            var pageRoot = document.getElementById('jf-standalone-page');
+            var accountBar = document.getElementById('jf-standalone-account');
+            var usernameBadge = document.getElementById('jf-standalone-username');
+            var signOutBtn = document.getElementById('jf-signout-btn');
+            var loginForm = document.getElementById('jf-login-form');
+            var loginError = document.getElementById('jf-login-error');
+            var loginSubmit = document.getElementById('jf-login-submit');
+
+            function updateAccountHeader() {
+                var session = readStandaloneSession();
+                if (session && session.accessToken) {
+                    usernameBadge.textContent = session.username || '';
+                    accountBar.style.display = 'inline-flex';
+                } else {
+                    accountBar.style.display = 'none';
+                }
+            }
+
+            function showLogin(message) {
+                pageRoot.style.display = 'none';
+                loginWrap.style.display = 'flex';
+                updateAccountHeader();
+                if (message) {
+                    loginError.textContent = message;
+                    loginError.style.display = 'block';
+                } else {
+                    loginError.style.display = 'none';
+                }
+            }
+
+            function mountFeed() {
+                loginWrap.style.display = 'none';
+                pageRoot.style.display = 'block';
+                pageRoot.setAttribute('data-jf-mounted', 'false');
+                updateAccountHeader();
+
+                if (window.JellyFeedPage && typeof window.JellyFeedPage.mount === 'function') {
+                    window.JellyFeedPage.mount(pageRoot, {
+                        apiClient: standaloneApiClient,
+                        getDetailsHref: function (itemId) {
+                            return basePath + '/web/#/details?id=' + encodeURIComponent(itemId);
+                        },
+                        onUnauthorized: function () {
+                            clearStandaloneSession();
+                            ignoreJellyfinWebToken = true;
+                            showLogin('Your Jellyfin session expired. Please sign in to continue.');
+                        }
+                    });
+                }
+            }
+
+            function startApp() {
+                if (getActiveToken()) {
+                    mountFeed();
+                } else {
+                    showLogin('');
+                }
+            }
+
+            if (signOutBtn) {
+                signOutBtn.addEventListener('click', function () {
+                    clearStandaloneSession();
+                    ignoreJellyfinWebToken = true;
+                    showLogin('');
+                });
+            }
+
+            if (loginForm) {
+                loginForm.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    var username = (document.getElementById('jf-login-username').value || '').trim();
+                    var password = document.getElementById('jf-login-password').value || '';
+                    if (!username) {
+                        return;
+                    }
+
+                    loginError.style.display = 'none';
+                    loginSubmit.disabled = true;
+                    loginSubmit.textContent = 'Signing in...';
+
+                    var authHeader =
+                        'MediaBrowser Client="JellyFeed", Device="Web", DeviceId="' +
+                        getOrCreateDeviceId() +
+                        '", Version="1.0.0.0"';
+
+                    fetch(buildUrl('Users/AuthenticateByName'), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'Authorization': authHeader
+                        },
+                        body: JSON.stringify({
+                            Username: username,
+                            Pw: password
+                        })
+                    }).then(function (res) {
+                        if (!res.ok) {
+                            throw new Error(res.status === 401 ? 'Invalid username or password.' : ('Sign-in failed (HTTP ' + res.status + ').'));
+                        }
+                        return res.json();
+                    }).then(function (data) {
+                        var token = data && (data.AccessToken || data.accessToken);
+                        var userObj = data && (data.User || data.user);
+                        var displayName = (userObj && (userObj.Name || userObj.name)) || username;
+                        if (!token) {
+                            throw new Error('Server did not return an access token.');
+                        }
+                        saveStandaloneSession(token, displayName);
+                        document.getElementById('jf-login-password').value = '';
+                        mountFeed();
+                    }).catch(function (err) {
+                        loginError.textContent = (err && err.message) ? err.message : 'Unable to sign in.';
+                        loginError.style.display = 'block';
+                    }).finally(function () {
+                        loginSubmit.disabled = false;
+                        loginSubmit.textContent = 'Sign In';
+                    });
+                });
+            }
+
+            var cssLink = document.createElement('link');
+            cssLink.rel = 'stylesheet';
+            cssLink.href = buildUrl('JellyFeed/Client/jellyfeed.css');
+            document.head.appendChild(cssLink);
+
+            var script = document.createElement('script');
+            script.src = buildUrl('JellyFeed/Client/jellyfeed.js');
+            script.addEventListener('load', startApp);
+            script.addEventListener('error', function () {
+                showLogin('Failed to load JellyFeed client assets.');
+            });
+            document.head.appendChild(script);
+        })();
+    </script>
+</body>
+</html>

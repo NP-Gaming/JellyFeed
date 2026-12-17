@@ -47,6 +47,33 @@ public sealed class JellyFeedController : ControllerBase
     }
 
     /// <summary>
+    /// Redirects the base <c>/JellyFeed</c> path to the standalone <c>/JellyFeed/Web</c> page.
+    /// </summary>
+    /// <returns>Redirect to <c>/JellyFeed/Web</c>.</returns>
+    [HttpGet("")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    public ActionResult RedirectToWeb()
+    {
+        var basePath = Request?.PathBase.Value?.TrimEnd('/') ?? string.Empty;
+        return Redirect($"{basePath}/JellyFeed/Web");
+    }
+
+    /// <summary>
+    /// Serves the standalone JellyFeed web page at <c>/JellyFeed/Web</c> (works without Plugin Pages or File Transformation).
+    /// </summary>
+    /// <returns>The standalone HTML page.</returns>
+    [HttpGet("Web")]
+    [AllowAnonymous]
+    [Produces("text/html")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult GetStandaloneWebPage()
+    {
+        return ServeEmbeddedResource("standalone.html", "text/html; charset=utf-8", cacheSeconds: 60);
+    }
+
+    /// <summary>
     /// Serves the JellyFeed HTML fragment loaded by Plugin Pages inside Jellyfin's user interface.
     /// </summary>
     /// <returns>The embedded HTML page fragment.</returns>

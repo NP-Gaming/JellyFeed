@@ -33,38 +33,6 @@
         return obj[pascal] !== undefined ? obj[pascal] : obj[camel];
     }
 
-    function getApiClient() {
-        return window.ApiClient || null;
-    }
-
-    function isAuthenticated() {
-        var api = getApiClient();
-        return Boolean(api && typeof api.accessToken === 'function' && api.accessToken());
-    }
-
-    function authFetchJson(endpoint, queryParams) {
-        var api = getApiClient();
-        if (!api) {
-            return Promise.reject(new Error('Jellyfin ApiClient is not ready.'));
-        }
-
-        var url = api.getUrl(endpoint, queryParams || undefined);
-        var token = api.accessToken();
-
-        return fetch(url, {
-            method: 'GET',
-            headers: {
-                'Accept': 'application/json',
-                'Authorization': 'MediaBrowser Token="' + token + '"'
-            }
-        }).then(function (response) {
-            if (!response.ok) {
-                throw new Error('Request failed with HTTP ' + response.status);
-            }
-            return response.json();
-        });
-    }
-
     function formatRelativeTime(isoDate) {
         if (!isoDate) {
             return '';
@@ -135,8 +103,7 @@
         return names[0] + ', ' + names[1] + ' +' + (names.length - 2);
     }
 
-    function createPosterCard(item, showAttribution) {
-        var api = getApiClient();
+    function createPosterCard(item, showAttribution, api, getDetailsHref) {
         var itemId = pick(item, 'ItemId', 'itemId');
         var imageItemId = pick(item, 'PrimaryImageItemId', 'primaryImageItemId') || itemId;
         var imageTag = pick(item, 'PrimaryImageTag', 'primaryImageTag');
@@ -150,7 +117,7 @@
 
         var card = document.createElement('a');
         card.className = 'jf-card' + (watched ? ' jf-card-watched' : '');
-        card.setAttribute('href', '#/details?id=' + encodeURIComponent(itemId));
+        card.setAttribute('href', getDetailsHref(itemId));
 
         var mediaBox = document.createElement('div');
         mediaBox.className = 'jf-card-poster';
@@ -258,7 +225,7 @@
         return card;
     }
 
-    function renderSubsection(parentEl, label, items, showAttribution) {
+    function renderSubsection(parentEl, label, items, showAttribution, api, getDetailsHref) {
         var subEl = document.createElement('div');
         subEl.className = 'jf-subsection';
 
@@ -280,14 +247,14 @@
         var grid = document.createElement('div');
         grid.className = 'jf-grid';
         items.forEach(function (item) {
-            grid.appendChild(createPosterCard(item, showAttribution));
+            grid.appendChild(createPosterCard(item, showAttribution, api, getDetailsHref));
         });
         subEl.appendChild(grid);
 
         parentEl.appendChild(subEl);
     }
 
-    function renderSection(container, section, showAttribution) {
+    function renderSection(container, section, showAttribution, api, getDetailsHref) {
         var title = pick(section, 'Title', 'title') || '';
         var subtitle = pick(section, 'Subtitle', 'subtitle') || '';
         var items = pick(section, 'Items', 'items') || [];
@@ -343,24 +310,64 @@
             });
 
             if (movies.length > 0) {
-                renderSubsection(sectionEl, 'Movies', movies, showAttribution);
+                renderSubsection(sectionEl, 'Movies', movies, showAttribution, api, getDetailsHref);
             }
             if (shows.length > 0) {
-                renderSubsection(sectionEl, 'TV Shows', shows, showAttribution);
+                renderSubsection(sectionEl, 'TV Shows', shows, showAttribution, api, getDetailsHref);
             }
             if (others.length > 0) {
-                renderSubsection(sectionEl, 'Other Videos', others, showAttribution);
+                renderSubsection(sectionEl, 'Other Videos', others, showAttribution, api, getDetailsHref);
             }
         }
 
         container.appendChild(sectionEl);
     }
 
-    function mount(root) {
+    function mount(root, options) {
         if (!root || root.getAttribute('data-jf-mounted') === 'true') {
             return;
         }
         root.setAttribute('data-jf-mounted', 'true');
+
+        var opts = options || {};
+        var api = opts.apiClient || window.ApiClient || null;
+        var getDetailsHref = typeof opts.getDetailsHref === 'function'
+            ? opts.getDetailsHref
+            : function (itemId) {
+                return '#/details?id=' + encodeURIComponent(itemId);
+            };
+        var onUnauthorized = typeof opts.onUnauthorized === 'function' ? opts.onUnauthorized : null;
+
+        function isAuthenticated() {
+            return Boolean(api && typeof api.accessToken === 'function' && api.accessToken());
+        }
+
+        function authFetchJson(endpoint, queryParams) {
+            if (!api) {
+                return Promise.reject(new Error('Jellyfin ApiClient is not ready.'));
+            }
+
+            var url = api.getUrl(endpoint, queryParams || undefined);
+            var token = api.accessToken();
+
+            return fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'Authorization': 'MediaBrowser Token="' + token + '"'
+                }
+            }).then(function (response) {
+                if (response.status === 401) {
+                    var authErr = new Error('Unauthorized');
+                    authErr.status = 401;
+                    throw authErr;
+                }
+                if (!response.ok) {
+                    throw new Error('Request failed with HTTP ' + response.status);
+                }
+                return response.json();
+            });
+        }
 
         var titleEl = root.querySelector('.jf-title');
         var subtitleEl = root.querySelector('.jf-subtitle');
@@ -430,6 +437,10 @@
             }
 
             if (!isAuthenticated()) {
+                if (onUnauthorized) {
+                    onUnauthorized();
+                    return;
+                }
                 content.innerHTML = '<div class="jf-notice">Please sign in to Jellyfin to view JellyFeed.</div>';
                 return;
             }
@@ -472,10 +483,14 @@
                 var weekSection = pick(data, 'WeekSection', 'weekSection');
                 var monthSection = pick(data, 'MonthSection', 'monthSection');
 
-                renderSection(content, weekSection, showAttribution);
-                renderSection(content, monthSection, showAttribution);
+                renderSection(content, weekSection, showAttribution, api, getDetailsHref);
+                renderSection(content, monthSection, showAttribution, api, getDetailsHref);
             }).catch(function (err) {
                 if (reqId !== pageState.requestCounter || !document.body.contains(root)) {
+                    return;
+                }
+                if (err && err.status === 401 && onUnauthorized) {
+                    onUnauthorized();
                     return;
                 }
                 content.innerHTML = '';
@@ -486,7 +501,8 @@
             });
         }
 
-        if (refreshBtn) {
+        if (refreshBtn && !refreshBtn.__jfBound) {
+            refreshBtn.__jfBound = true;
             refreshBtn.addEventListener('click', refreshFeed);
         }
 
